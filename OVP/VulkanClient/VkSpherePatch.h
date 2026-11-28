@@ -23,8 +23,13 @@ struct VkGpuBuffer {
 	VkBuffer buffer = VK_NULL_HANDLE;
 	VmaAllocation alloc = VK_NULL_HANDLE;
 	VkDeviceSize size = 0;
+	void *mapped = nullptr;
+	VkBufferUsageFlags usageFlags = 0;
 
 	bool UploadStatic(VkContext &ctx, const void *data, VkDeviceSize byteSize, VkBufferUsageFlags usage);
+	bool UploadDynamic(VkContext &ctx, const void *data, VkDeviceSize byteSize, VkBufferUsageFlags usage);
+	bool UpdateDynamic(VkContext &ctx, const void *data, VkDeviceSize byteSize, VkBufferUsageFlags usage);
+	void Detach(VkBuffer &outBuffer, VmaAllocation &outAlloc);
 	void Destroy(VkContext &ctx);
 };
 

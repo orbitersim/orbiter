@@ -58,6 +58,8 @@ set(VKCLIENT_SOURCES
   VkAABBUtil.cpp
   VkVObject.cpp
   VkScene.cpp
+  VkMesh.cpp
+  VkMeshMgr.cpp
   VkSpherePatch.cpp
   VkCSphereMgr.cpp
   VkCelSphere.cpp
@@ -85,6 +87,8 @@ set(VKCLIENT_HEADERS
   VkAABBUtil.h
   VkVObject.h
   VkScene.h
+  VkMesh.h
+  VkMeshMgr.h
   VkSpherePatch.h
   VkCSphereMgr.h
   VkCelSphere.h

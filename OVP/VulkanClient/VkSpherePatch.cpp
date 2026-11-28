@@ -155,7 +155,79 @@ bool VkGpuBuffer::UploadStatic(VkContext &ctx, const void *data, VkDeviceSize by
 	}
 
 	size = byteSize;
+	usageFlags = usage;
 	return true;
+}
+
+bool VkGpuBuffer::UploadDynamic(VkContext &ctx, const void *data, VkDeviceSize byteSize, VkBufferUsageFlags usage)
+{
+	Destroy(ctx);
+
+	if (byteSize == 0 || !ctx.IsValid())
+		return false;
+
+	VkBufferCreateInfo bci{};
+	bci.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	bci.size        = byteSize;
+	bci.usage       = usage;
+	bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+	VmaAllocationCreateInfo aci{};
+	aci.usage = VMA_MEMORY_USAGE_AUTO;
+	aci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+
+	VmaAllocationInfo info{};
+	if (vmaCreateBuffer(ctx.Allocator(), &bci, &aci, &buffer, &alloc, &info) != VK_SUCCESS) {
+		VkLogErr("VkGpuBuffer: vmaCreateBuffer(dynamic) failed (bytes=%llu)", (unsigned long long)byteSize);
+		buffer = VK_NULL_HANDLE;
+		alloc = VK_NULL_HANDLE;
+		return false;
+	}
+
+	mapped = info.pMappedData;
+	if (!mapped) {
+		if (vmaMapMemory(ctx.Allocator(), alloc, &mapped) != VK_SUCCESS || !mapped) {
+			vmaDestroyBuffer(ctx.Allocator(), buffer, alloc);
+			buffer = VK_NULL_HANDLE;
+			alloc = VK_NULL_HANDLE;
+			mapped = nullptr;
+			return false;
+		}
+	}
+
+	if (data) {
+		std::memcpy(mapped, data, size_t(byteSize));
+		vmaFlushAllocation(ctx.Allocator(), alloc, 0, byteSize);
+	}
+
+	size = byteSize;
+	usageFlags = usage;
+	return true;
+}
+
+bool VkGpuBuffer::UpdateDynamic(VkContext &ctx, const void *data, VkDeviceSize byteSize, VkBufferUsageFlags usage)
+{
+	if (!data || byteSize == 0)
+		return false;
+
+	if (mapped && buffer != VK_NULL_HANDLE && byteSize <= size && (usageFlags & usage) == usage) {
+		std::memcpy(mapped, data, size_t(byteSize));
+		vmaFlushAllocation(ctx.Allocator(), alloc, 0, byteSize);
+		return true;
+	}
+
+	return UploadDynamic(ctx, data, byteSize, usage);
+}
+
+void VkGpuBuffer::Detach(VkBuffer &outBuffer, VmaAllocation &outAlloc)
+{
+	outBuffer = buffer;
+	outAlloc = alloc;
+	buffer = VK_NULL_HANDLE;
+	alloc = VK_NULL_HANDLE;
+	size = 0;
+	mapped = nullptr;
+	usageFlags = 0;
 }
 
 void VkGpuBuffer::Destroy(VkContext &ctx)
@@ -165,6 +237,8 @@ void VkGpuBuffer::Destroy(VkContext &ctx)
 	buffer = VK_NULL_HANDLE;
 	alloc = VK_NULL_HANDLE;
 	size = 0;
+	mapped = nullptr;
+	usageFlags = 0;
 }
 
 VkShaderModule VkCreateShaderModuleFromBytes(VkDevice device, const void *spvBytes, size_t byteSize)

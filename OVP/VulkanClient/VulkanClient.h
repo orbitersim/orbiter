@@ -25,6 +25,7 @@ class VkPadPipeline;
 class VkPanel2D;
 class VkSurfNative;
 class VkScene;
+class VkMeshMgr;
 
 namespace oapi {
 
@@ -101,6 +102,22 @@ public:
 	bool IsValidSurface(const VkSurfNative *surf) const { return surfaceCatalog.count(const_cast<VkSurfNative *>(surf)) != 0; }
 	bool IsValidFont(const Font *font) const { return fontCatalog.count(const_cast<Font *>(font)) != 0; }
 
+	// Device mesh lifecycle & property callbacks (Unit 2.3)
+	void clbkStoreMeshPersistent(MESHHANDLE hMesh, const char *fname) override;
+	bool clbkSetMeshTexture(DEVMESHHANDLE hMesh, DWORD texidx, SURFHANDLE surf) override;
+	int clbkSetMeshMaterial(DEVMESHHANDLE hMesh, DWORD matidx, const MATERIAL *mat) override;
+	int clbkSetMeshMaterialEx(DEVMESHHANDLE hMesh, DWORD matidx, MatProp mat, const oapi::FVECTOR4 *in) override;
+	int clbkMeshMaterial(DEVMESHHANDLE hMesh, DWORD matidx, MATERIAL *mat) override;
+	int clbkMeshMaterialEx(DEVMESHHANDLE hMesh, DWORD matidx, MatProp mat, oapi::FVECTOR4 *out) override;
+	bool clbkSetMeshProperty(DEVMESHHANDLE hMesh, DWORD property, DWORD value) override;
+	MESHHANDLE clbkGetMesh(VISHANDLE vis, UINT idx) override;
+	int clbkEditMeshGroup(DEVMESHHANDLE hMesh, DWORD grpidx, GROUPEDITSPEC *ges) override;
+	int clbkGetMeshGroup(DEVMESHHANDLE hMesh, DWORD grpidx, GROUPREQUESTSPEC *grs) override;
+
+	DEVMESHHANDLE GetDevMesh(MESHHANDLE hMesh);
+	bool CanDeferBufferRetire() const { return deferBufferRetire; }
+	void RetireBuffer(VkBuffer buffer, VmaAllocation alloc);
+
 protected:
 	bool clbkUseLaunchpadVideoTab() const override { return true; }
 
@@ -125,11 +142,17 @@ public:
 	VkSwapchain *GetSwapchain() const { return swapchain.get(); }
 	VkPadPipeline *GetPadPipeline() const { return skpPipeline.get(); }
 	VkScene *GetScene() const { return scene.get(); }
+	VkMeshMgr *GetMeshManager() const { return meshMgr.get(); }
 
 protected:
 private:
 	struct RetiredSurface {
 		VkSurfNative *surf = nullptr;
+		uint64_t retireFrame = 0;
+	};
+	struct RetiredBuffer {
+		VkBuffer buffer = VK_NULL_HANDLE;
+		VmaAllocation alloc = VK_NULL_HANDLE;
 		uint64_t retireFrame = 0;
 	};
 
@@ -138,6 +161,7 @@ private:
 	bool CreateImGuiPlaceholderTexture();
 	void DestroyImGuiPlaceholderTexture();
 	void ReclaimRetiredSurfaces();
+	void DestroyAllBuffers();
 	void DestroyAllSurfaces();
 	void DestroyAllDrawingTools();
 #ifdef VKCLIENT_SKETCHPAD_TEST
@@ -150,11 +174,14 @@ private:
 	std::unique_ptr<VkBlitPipeline> blitter;                         ///< Per-session 2D textured/color-keyed blit pipeline
 	std::unique_ptr<VkPadPipeline> skpPipeline;                      ///< Per-session 2D Sketchpad pipeline and pad pool
 	std::unique_ptr<VkPanel2D> panel2d;                              ///< Per-session 2D panel, MFD & HUD mesh renderer
+	std::unique_ptr<VkMeshMgr> meshMgr;                              ///< Per-session persistent device mesh template cache
 	std::unique_ptr<VkScene> scene;                                  ///< Per-session 3D scene coordinator, camera & visuals
 	SURFHANDLE defaultPanelTex = nullptr;                            ///< Null.dds fallback texture for inactive MFD slots
 	Font *defaultFont = nullptr;                                     ///< Default fixed font for Sketchpad initialization
 	std::unordered_set<VkSurfNative *> surfaceCatalog;               ///< All live VkSurfNative instances in the session
 	std::vector<RetiredSurface> retiredSurfaces;                     ///< Deferred destruction queue keeping GPU-referenced surfaces alive across in-flight frames
+	std::vector<RetiredBuffer> retiredBuffers;                       ///< Deferred destruction queue for retired mesh vertex/index buffers
+	bool deferBufferRetire = false;                                  ///< True while device/swapchain are active outside shutdown
 	std::unordered_map<std::string, VkSurfNative *> sharedTextures;  ///< Shared/managed texture cache keyed by relative path
 	mutable std::unordered_set<Font *> fontCatalog;                  ///< All live VkPadFont instances (not tied to a session)
 	mutable std::unordered_set<Pen *> penCatalog;                    ///< All live VkPadPen instances

@@ -19,6 +19,8 @@
 #include "VkSurface.h"
 #include "VkTextMgr.h"
 #include "VkPadTools.h"
+#include "VkMesh.h"
+#include "VkMeshMgr.h"
 #include "VkScene.h"
 #include "VkVObject.h"
 #include "VkLog.h"
@@ -167,9 +169,12 @@ VulkanClient::~VulkanClient()
 		clbkReleaseFont(defaultFont);
 		defaultFont = nullptr;
 	}
+	deferBufferRetire = false;
 	if (ctx && ctx->Device())
 		vkDeviceWaitIdle(ctx->Device());
 	scene.reset();
+	meshMgr.reset();
+	DestroyAllBuffers();
 	VkVObject::GlobalExit();
 	DestroyAllSurfaces();
 	VkFontCache::ReleaseGpuResources();
@@ -342,6 +347,8 @@ HWND VulkanClient::clbkCreateRenderWindow()
 	viewH = swapchain->Extent().height;
 
 	VkVObject::GlobalInit(this);
+	meshMgr = std::make_unique<VkMeshMgr>(this);
+	deferBufferRetire = true;
 	scene = std::make_unique<VkScene>(this, viewW, viewH);
 
 	RenderSplashScreen(hWnd);
@@ -683,18 +690,62 @@ void VulkanClient::SketchPadTest()
 void VulkanClient::clbkCloseSession(bool fastclose)
 {
 	(void)fastclose;
+	deferBufferRetire = false;
 	if (ctx && ctx->Device())
 		vkDeviceWaitIdle(ctx->Device());
 	scene.reset();
+	if (meshMgr)
+		meshMgr->DeleteAll();
+	DestroyAllBuffers();
 	stubParticleStreams.clear();
+	deferBufferRetire = (ctx && ctx->IsValid());
+}
+
+void VulkanClient::RetireBuffer(VkBuffer buffer, VmaAllocation alloc)
+{
+	if (buffer == VK_NULL_HANDLE)
+		return;
+	if (!deferBufferRetire || !ctx || ctx->Allocator() == VK_NULL_HANDLE) {
+		if (ctx && ctx->Allocator() != VK_NULL_HANDLE)
+			vmaDestroyBuffer(ctx->Allocator(), buffer, alloc);
+		return;
+	}
+	retiredBuffers.push_back({ buffer, alloc, frameCounter });
+}
+
+void VulkanClient::DestroyAllBuffers()
+{
+	if (!ctx || ctx->Allocator() == VK_NULL_HANDLE) {
+		retiredBuffers.clear();
+		return;
+	}
+	for (const RetiredBuffer &entry : retiredBuffers) {
+		if (entry.buffer != VK_NULL_HANDLE)
+			vmaDestroyBuffer(ctx->Allocator(), entry.buffer, entry.alloc);
+	}
+	retiredBuffers.clear();
 }
 
 void VulkanClient::ReclaimRetiredSurfaces()
 {
+	constexpr uint64_t kRetireDelay = VkSwapchain::kMaxFramesInFlight + 1;
+
+	if (!retiredBuffers.empty() && ctx && ctx->Allocator() != VK_NULL_HANDLE) {
+		size_t dstBuf = 0;
+		for (size_t i = 0; i < retiredBuffers.size(); ++i) {
+			if (frameCounter >= retiredBuffers[i].retireFrame + kRetireDelay) {
+				if (retiredBuffers[i].buffer != VK_NULL_HANDLE)
+					vmaDestroyBuffer(ctx->Allocator(), retiredBuffers[i].buffer, retiredBuffers[i].alloc);
+			} else {
+				retiredBuffers[dstBuf++] = retiredBuffers[i];
+			}
+		}
+		retiredBuffers.resize(dstBuf);
+	}
+
 	if (retiredSurfaces.empty())
 		return;
 
-	constexpr uint64_t kRetireDelay = VkSwapchain::kMaxFramesInFlight + 1;
 	size_t dst = 0;
 	for (size_t i = 0; i < retiredSurfaces.size(); ++i) {
 		if (frameCounter >= retiredSurfaces[i].retireFrame + kRetireDelay)
@@ -762,9 +813,12 @@ void VulkanClient::clbkDestroyRenderWindow(bool fastclose)
 		clbkReleaseFont(defaultFont);
 		defaultFont = nullptr;
 	}
+	deferBufferRetire = false;
 	if (ctx && ctx->Device())
 		vkDeviceWaitIdle(ctx->Device());
 	scene.reset();
+	meshMgr.reset();
+	DestroyAllBuffers();
 	VkVObject::GlobalExit();
 	DestroyAllSurfaces();
 	VkFontCache::ReleaseGpuResources();
@@ -841,6 +895,103 @@ int VulkanClient::clbkVisEvent(OBJHANDLE hObj, VISHANDLE vis, DWORD msg, DWORD_P
 	VkVObject *vo = reinterpret_cast<VkVObject *>(vis);
 	vo->clbkEvent(msg, context);
 	return 1;
+}
+
+void VulkanClient::clbkStoreMeshPersistent(MESHHANDLE hMesh, const char *fname)
+{
+	if (!hMesh) {
+		VkLogErr("VulkanClient::clbkStoreMeshPersistent(%s): NULL hMesh", fname ? fname : "(null)");
+		return;
+	}
+	if (!ctx || !ctx->IsValid())
+		return;
+	if (!meshMgr)
+		meshMgr = std::make_unique<VkMeshMgr>(this);
+
+	const int oversized = meshMgr->StoreMesh(hMesh, fname);
+	VkLogInfo("VkMeshMgr: stored '%s' (%zu templates, oversizedGrp=%d)",
+		fname ? fname : "<unnamed>", meshMgr->GetTemplateCount(), oversized);
+}
+
+DEVMESHHANDLE VulkanClient::GetDevMesh(MESHHANDLE hMesh)
+{
+	if (!hMesh || !ctx || !ctx->IsValid())
+		return nullptr;
+	if (!meshMgr)
+		meshMgr = std::make_unique<VkMeshMgr>(this);
+	return reinterpret_cast<DEVMESHHANDLE>(meshMgr->CreateInstance(hMesh).release());
+}
+
+bool VulkanClient::clbkSetMeshTexture(DEVMESHHANDLE hMesh, DWORD texidx, SURFHANDLE surf)
+{
+	if (!hMesh || !surf)
+		return false;
+	return reinterpret_cast<VkMesh *>(hMesh)->SetTexture(texidx, surf);
+}
+
+int VulkanClient::clbkSetMeshMaterial(DEVMESHHANDLE hMesh, DWORD matidx, const MATERIAL *mat)
+{
+	if (!hMesh)
+		return 3;
+	return reinterpret_cast<VkMesh *>(hMesh)->SetMaterial(mat, matidx);
+}
+
+int VulkanClient::clbkSetMeshMaterialEx(DEVMESHHANDLE hMesh, DWORD matidx, MatProp mat, const FVECTOR4 *in)
+{
+	if (!hMesh)
+		return 3;
+	return reinterpret_cast<VkMesh *>(hMesh)->SetMaterialEx(matidx, mat, in);
+}
+
+int VulkanClient::clbkMeshMaterial(DEVMESHHANDLE hMesh, DWORD matidx, MATERIAL *mat)
+{
+	if (!hMesh)
+		return 3;
+	return reinterpret_cast<VkMesh *>(hMesh)->GetMaterial(matidx, mat);
+}
+
+int VulkanClient::clbkMeshMaterialEx(DEVMESHHANDLE hMesh, DWORD matidx, MatProp mat, FVECTOR4 *out)
+{
+	if (!hMesh)
+		return 3;
+	return reinterpret_cast<VkMesh *>(hMesh)->GetMaterialEx(matidx, mat, out);
+}
+
+bool VulkanClient::clbkSetMeshProperty(DEVMESHHANDLE hMesh, DWORD property, DWORD value)
+{
+	if (!hMesh)
+		return false;
+	VkMesh *mesh = reinterpret_cast<VkMesh *>(hMesh);
+	switch (property) {
+	case MESHPROPERTY_MODULATEMATALPHA:
+		mesh->EnableMatAlpha(value != 0);
+		return true;
+	default:
+		return false;
+	}
+}
+
+MESHHANDLE VulkanClient::clbkGetMesh(VISHANDLE vis, UINT idx)
+{
+	if (!vis) {
+		VkLogErr("VulkanClient::clbkGetMesh(NULL, %u)", idx);
+		return nullptr;
+	}
+	return reinterpret_cast<VkVObject *>(vis)->GetMesh(idx);
+}
+
+int VulkanClient::clbkEditMeshGroup(DEVMESHHANDLE hMesh, DWORD grpidx, GROUPEDITSPEC *ges)
+{
+	if (!hMesh)
+		return 1;
+	return reinterpret_cast<VkMesh *>(hMesh)->EditGroup(grpidx, ges);
+}
+
+int VulkanClient::clbkGetMeshGroup(DEVMESHHANDLE hMesh, DWORD grpidx, GROUPREQUESTSPEC *grs)
+{
+	if (!hMesh)
+		return 1;
+	return reinterpret_cast<VkMesh *>(hMesh)->GetGroup(grpidx, grs);
 }
 
 void VulkanClient::clbkEndFrame()
