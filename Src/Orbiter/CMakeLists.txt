@@ -121,6 +121,7 @@ set(common_src
     Input/NodeLegacyControls.cpp
     Input/NodeCamera.cpp
     Input/NodeFilter.cpp
+    Input/NodeKeyBinds.cpp
     Input/NodeRCSPrograms.cpp
     Input/NodeModSelector.cpp
     Input/NodeTimeAccel.cpp

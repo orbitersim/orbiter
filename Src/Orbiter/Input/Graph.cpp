@@ -9,6 +9,7 @@
 #include "NodeTimeAccel.h"
 #include "NodeRCSMode.h"
 #include "NodeFilter.h"
+#include "NodeKeyBinds.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -165,6 +166,10 @@ bool ControllerGraph::CanLink(const Pin *a, const Pin *b) {
     if(in->newPin && out->newPin) return false;
     if(in->newPin) {
         if(in->ptype == Pin::type::Any) return !createsCycle(in, out);
+
+        bool btn = ((in->ptype == Pin::type::Button || in->ptype == Pin::type::ButtonPressed || in->ptype == Pin::type::ButtonReleased) && out->ptype == Pin::type::Button);
+        if(btn) return true;
+
         if(in->ptype == out->ptype) return !createsCycle(in, out);
         return false;
     }
@@ -371,10 +376,17 @@ void ControllerGraph::DrawEditor()
                     ed::RejectNewItem(ImColor(255, 0, 0), 2.0f);
                 } else if(ed::AcceptNewItem(ImColor(128, 255, 128), 2.0f)) {
                     if(ip->newPin) {
-                        Pin *np = ip->parent->CreateNewInput(op->ptype);
+                        // "Any" types pins get the type of the other pin
+                        Pin::type type = ip->ptype;
+                        if(type == Pin::type::Any) type = op->ptype;
+
+                        Pin *np = ip->parent->CreateNewInput(type);
                         UpdatePinMapping(np->parent);
                         startPinId = np->id;
                     } else if(op->newPin) {
+                        Pin::type type = op->ptype;
+                        if(type == Pin::type::Any) type = ip->ptype;
+
                         Pin *np = op->parent->CreateNewOutput(ip->ptype);
                         UpdatePinMapping(np->parent);
                         endPinId = np->id;
@@ -736,4 +748,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeModSelector>();
     nodeFactory.Register<NodeTimeAccel>();
     nodeFactory.Register<NodeRCSMode>();
+    nodeFactory.Register<NodeKeyBinds>();
 }
