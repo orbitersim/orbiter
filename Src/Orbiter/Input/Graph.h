@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <chrono>
 #include <imgui_node_editor.h>
 #include <functional>
 #include "crude_json.h"
@@ -42,7 +43,6 @@ public:
     }
 };
 
-
 class AxisAssignment {
 public:
     NodeJoystick *jsnode;
@@ -74,6 +74,59 @@ struct ButtonAssignment {
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
 };
 
+struct AxisRange {
+    int min;
+    int max;
+    AxisRange(int val) {
+        min = val;
+        max = val;
+    }
+    int Update(int val) {
+        if(val>max) max = val;
+        if(val<min) min = val;
+        return max - min;
+    }
+};
+
+struct Candidate {
+    NodeJoystick *jsnode = NULL;
+    int bestRange = 0;
+    int axis;
+    std::chrono::steady_clock::time_point when;
+    bool found = false;
+
+    void Update(NodeJoystick *js, int best, int ax);
+    bool Found() { return found; }
+};
+
+class AxisDetector {
+    Candidate bestCandidate;
+    std::unordered_map<NodeJoystick*, std::vector<AxisRange>> axisRanges;
+public:
+//    AxisDetector(const std::vector<std::unique_ptr<Node>> &nodes) { Reset(nodes); }
+    void Reset(const std::vector<std::unique_ptr<Node>> &nodes);
+    std::optional<Candidate> Update();
+};
+
+class ButtonDetector {
+    std::vector<Node *> nodes;
+    std::optional<ButtonAssignment> detected;
+public:
+//    ButtonDetector(const std::vector<std::unique_ptr<Node>> &n) { Reset(n); }
+    void Reset(const std::vector<std::unique_ptr<Node>> &n);
+    std::optional<ButtonAssignment> Update();
+};
+
+class HatDetector {
+    std::vector<Node *> nodes;
+    std::optional<HatAssignment> detected;
+public:
+//    HatDetector(const std::vector<std::unique_ptr<Node>> &n) { Reset(n); }
+    void Reset(const std::vector<std::unique_ptr<Node>> &n);
+    std::optional<HatAssignment> Update();
+};
+
+
 class WizardConfig {
 public:
     std::optional<AxisAssignment> pitch;
@@ -92,6 +145,14 @@ public:
 // The Nodes own the Pins
 class ControllerGraph final {
 public:
+    AxisDetector axisDetector;
+    ButtonDetector btnDetector;
+    HatDetector hatDetector;
+    void ResetDetectors() {
+        axisDetector.Reset(nodes);
+        btnDetector.Reset(nodes);
+        hatDetector.Reset(nodes);
+    }
     WizardConfig wcfg;
     ed::EditorContext* m_Context = NULL;
     std::vector<Link> links;

@@ -579,6 +579,7 @@ void ControllerGraph::AttachJoystick(Joystick *js)
         if (jsnode && !jsnode->IsAttached() && jsnode->CanAttach(js)) {
             jsnode->Attach(js);
             oapiAddNotification(OAPINOTIF_INFO, "Joystick reconnected", js->name.c_str());
+            ResetDetectors();
             return;
         }
     }
@@ -587,6 +588,7 @@ void ControllerGraph::AttachJoystick(Joystick *js)
     auto node = std::make_unique<NodeJoystick>();
     node->InitFromJoystick(js, nodeidgen++);
     AddNode(std::move(node));
+    ResetDetectors();
 }
 
 void ControllerGraph::DetachJoystick(Joystick *js)
@@ -597,6 +599,7 @@ void ControllerGraph::DetachJoystick(Joystick *js)
         if (jsnode && jsnode->GetJoystick() == js) {
             jsnode->Detach();
             oapiAddNotification(OAPINOTIF_INFO, "Joystick disconnected", js->name.c_str());
+            ResetDetectors();
             return;
         }
     }

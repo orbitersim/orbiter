@@ -622,188 +622,138 @@ static void TransferFunctionEditor(ImVec2 size, const char *label, AxisAssignmen
 #define CONFIGURE_YAW 2
 #define CONFIGURE_ENGINE 3
 
-struct AxisRange {
-    int min;
-    int max;
-    AxisRange(int val) {
-        min = val;
-        max = val;
+void Candidate::Update(NodeJoystick *js, int best, int ax) {
+    if(found) return; // we already made our bed
+    if(best < bestRange) return;
+    if(best < DETECT_RANGE) return;
+
+    // new better candidate
+    if(jsnode != js || ax != axis) {
+        when = std::chrono::steady_clock::now();
+        jsnode = js;
+        bestRange = best;
+        axis = ax;
+    } else {
+        bestRange = best;
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - when);
+
+        if(elapsed.count() >= DETECT_TIME_MS && bestRange > DETECT_RANGE) {
+            found = true;
+        }
     }
-    int Update(int val) {
-        if(val>max) max = val;
-        if(val<min) min = val;
-        return max - min;
-    }
-};
+}
 
-struct Candidate {
-    NodeJoystick *jsnode = NULL;
-    int bestRange = 0;
-    int axis;
-    std::chrono::steady_clock::time_point when;
-    bool found = false;
-
-    void Update(NodeJoystick *js, int best, int ax) {
-        if(found) return; // we already made our bed
-        if(best < bestRange) return;
-        if(best < DETECT_RANGE) return;
-
-        // new better candidate
-        if(jsnode != js || ax != axis) {
-            when = std::chrono::steady_clock::now();
-            jsnode = js;
-            bestRange = best;
-            axis = ax;
-        } else {
-            bestRange = best;
-            auto now = std::chrono::steady_clock::now();
-            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - when);
-
-            if(elapsed.count() >= DETECT_TIME_MS && bestRange > DETECT_RANGE) {
-                found = true;
+void AxisDetector::Reset(const std::vector<std::unique_ptr<Node>> &nodes) {
+    axisRanges.clear();
+    bestCandidate = {};
+    for(auto &node: nodes) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+        if(jsnode && jsnode->IsAttached()) {
+            jsnode->enabled = true;
+            Joystick *joy = jsnode->GetJoystick();
+            assert(joy);
+            auto jstate = joy->GetState();
+            for(auto &val: jstate->axis) {
+                axisRanges[jsnode].emplace_back(val);
             }
         }
     }
-    bool Found() { return found; }
-};
+}
 
-class AxisDetector {
-    Candidate bestCandidate;
-    std::unordered_map<NodeJoystick*, std::vector<AxisRange>> axisRanges;
-public:
-    AxisDetector(const std::vector<std::unique_ptr<Node>> &nodes) {
-        Reset(nodes);
+std::optional<Candidate> AxisDetector::Update() {
+    for(auto &[jsnode, ranges]: axisRanges) {
+        if(jsnode->IsAttached()) {
+            Joystick *joy = jsnode->GetJoystick();
+            assert(joy);
+            auto jstate = joy->GetState();
+            int idx = 0;
+            for(auto val: jstate->axis) {
+                int idxAxis = idx++;
+                int range = ranges[idxAxis].Update(val);
+                bestCandidate.Update(jsnode, range, idxAxis);
+            }
+        }
     }
-    void Reset(const std::vector<std::unique_ptr<Node>> &nodes) {
-        axisRanges.clear();
-        bestCandidate = {};
-        for(auto &node: nodes) {
-            NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-            if(jsnode && jsnode->IsAttached()) {
-                jsnode->enabled = true;
-                Joystick *joy = jsnode->GetJoystick();
-                assert(joy);
-                auto jstate = joy->GetState();
-                for(auto &val: jstate->axis) {
-                    axisRanges[jsnode].emplace_back(val);
+
+    if(bestCandidate.Found()) {
+        return bestCandidate;
+    }
+    return std::nullopt;
+}
+
+void ButtonDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
+    detected.reset();
+    nodes.clear();
+    for(auto &node: n) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+        if(jsnode && jsnode->IsAttached()) {
+            nodes.push_back(jsnode);
+        }
+    }
+}
+
+std::optional<ButtonAssignment> ButtonDetector::Update() {
+    if(detected) return detected;
+
+    for(Node *node: nodes) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
+        if(jsnode && jsnode->IsAttached()) {
+            jsnode->enabled = true;
+            Joystick *joy = jsnode->GetJoystick();
+            assert(joy);
+            auto jstate = joy->GetState();
+            int idx = 0;
+            for(auto val: jstate->btns) {
+                if(val) {
+                    detected = {jsnode, idx};
+                    return detected;
                 }
+                idx++;
             }
         }
     }
 
-    std::optional<Candidate> Update() {
-        for(auto &[jsnode, ranges]: axisRanges) {
-            if(jsnode->IsAttached()) {
-                Joystick *joy = jsnode->GetJoystick();
-                assert(joy);
-                auto jstate = joy->GetState();
-                int idx = 0;
-                for(auto val: jstate->axis) {
-                    int idxAxis = idx++;
-                    int range = ranges[idxAxis].Update(val);
-                    bestCandidate.Update(jsnode, range, idxAxis);
+    return std::nullopt;
+}
+
+void HatDetector::Reset(const std::vector<std::unique_ptr<Node>> &n) {
+    detected.reset();
+    nodes.clear();
+    for(auto &node: n) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+        if(jsnode && jsnode->IsAttached()) {
+            nodes.push_back(jsnode);
+        }
+    }
+}
+
+std::optional<HatAssignment> HatDetector::Update() {
+    if(detected) return detected;
+
+    for(Node *node: nodes) {
+        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
+        if(jsnode && jsnode->IsAttached()) {
+            jsnode->enabled = true;
+            Joystick *joy = jsnode->GetJoystick();
+            assert(joy);
+            auto jstate = joy->GetState();
+            int idx = 0;
+            for(auto val: jstate->hats) {
+                if(val != Pin::hat::CENTERED) {
+                    detected = {jsnode, idx};
+                    return detected;
                 }
-            }
-        }
-
-        if(bestCandidate.Found()) {
-            return bestCandidate;
-        }
-        return std::nullopt;
-    }
-};
-
-class ButtonDetector {
-    std::vector<Node *> nodes;
-    std::optional<ButtonAssignment> detected;
-public:
-    ButtonDetector(const std::vector<std::unique_ptr<Node>> &n) {
-        Reset(n);
-    }
-    void Reset(const std::vector<std::unique_ptr<Node>> &n) {
-        detected.reset();
-        nodes.clear();
-        for(auto &node: n) {
-            NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-            if(jsnode && jsnode->IsAttached()) {
-                nodes.push_back(jsnode);
+                idx++;
             }
         }
     }
 
-    std::optional<ButtonAssignment> Update() {
-        if(detected) return detected;
-
-        for(Node *node: nodes) {
-            NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-            if(jsnode && jsnode->IsAttached()) {
-                jsnode->enabled = true;
-                Joystick *joy = jsnode->GetJoystick();
-                assert(joy);
-                auto jstate = joy->GetState();
-                int idx = 0;
-                for(auto val: jstate->btns) {
-                    if(val) {
-                        detected = {jsnode, idx};
-                        return detected;
-                    }
-                    idx++;
-                }
-            }
-        }
-
-        return std::nullopt;
-    }
-};
-
-class HatDetector {
-    std::vector<Node *> nodes;
-    std::optional<HatAssignment> detected;
-public:
-    HatDetector(const std::vector<std::unique_ptr<Node>> &n) {
-        Reset(n);
-    }
-    void Reset(const std::vector<std::unique_ptr<Node>> &n) {
-        detected.reset();
-        nodes.clear();
-        for(auto &node: n) {
-            NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-            if(jsnode && jsnode->IsAttached()) {
-                nodes.push_back(jsnode);
-            }
-        }
-    }
-
-    std::optional<HatAssignment> Update() {
-        if(detected) return detected;
-
-        for(Node *node: nodes) {
-            NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-            if(jsnode && jsnode->IsAttached()) {
-                jsnode->enabled = true;
-                Joystick *joy = jsnode->GetJoystick();
-                assert(joy);
-                auto jstate = joy->GetState();
-                int idx = 0;
-                for(auto val: jstate->hats) {
-                    if(val != Pin::hat::CENTERED) {
-                        detected = {jsnode, idx};
-                        return detected;
-                    }
-                    idx++;
-                }
-            }
-        }
-
-        return std::nullopt;
-    }
-};
+    return std::nullopt;
+}
 
 bool ControllerGraph::DrawWizard()
 {
-    static AxisDetector axisDetector(nodes);
-    static ButtonDetector btnDetector(nodes);
-    static HatDetector hatDetector(nodes);
     static int state = 0;
 
     auto configureAxis = [this](ImVec2 size, const char *title, const char *axisDetectText, std::optional<AxisAssignment> &aa, int axis) {
@@ -907,6 +857,7 @@ bool ControllerGraph::DrawWizard()
                 btnDetector.Reset(nodes);
                 ha.reset();
                 ba.reset();
+                ImGui::EndGroup();
                 return;
             }
             Joystick *joy = jsnode->GetJoystick();
