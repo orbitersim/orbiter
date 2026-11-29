@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <imgui_node_editor.h>
 
-Pin::Pin(std::string iname, std::string dname, enum Pin::type t, enum Pin::kind k, Node *p, ed::PinId i) {
+Pin::Pin(const std::string &iname, const std::string &dname, enum Pin::type t, enum Pin::kind k, Node *p, ed::PinId i, bool np) {
+    // Only allow "Any" on a "New" pin
+    assert(np || (t != Pin::type::Any));
     id = i;
-    name = std::move(iname);
-    displayname = std::move(dname);
+    name = iname;
+    displayname = dname;
     ptype = t;
     pkind = k;
     fVal = 0.0f;
@@ -15,6 +17,7 @@ Pin::Pin(std::string iname, std::string dname, enum Pin::type t, enum Pin::kind 
     bValPrev = false;
     hVal = hat::CENTERED;
     parent = p;
+    newPin = np;
 }
 
 bool Pin::operator==(const Pin &other) {
@@ -122,6 +125,7 @@ ImColor GetIconColor(enum Pin::type type)
         case Pin::type::Hat:      return colHat;
         case Pin::type::ButtonPressed:  return colBtn;
         case Pin::type::ButtonReleased: return colBtn;
+        case Pin::type::Any: return colWhite;
     }
     assert(false);
     return colBtn;
@@ -130,22 +134,26 @@ ImColor GetIconColor(enum Pin::type type)
 void Pin::DrawIcon()
 {
     ImColor color = GetIconColor(ptype);
-    switch(ptype) {
-        case Pin::type::Axis:
-            Axis(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), fVal, color);
-            break;
-        case Pin::type::Button:
-            Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), bVal?IconType::ButtonDown:IconType::ButtonUp, true, color, ImColor(32, 32, 32, 255));
-            break;
-        case Pin::type::Hat:
-            Hat(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), hVal, color);
-            break;
-        case Pin::type::ButtonPressed:
-            Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), IconType::ButtonPressed, true, color, ImColor(32, 32, 32, 255));
-            break;
-        case Pin::type::ButtonReleased:
-            Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), IconType::ButtonReleased, true, color, ImColor(32, 32, 32, 255));
-            break;
+    if(newPin) {
+        Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), IconType::Plus, true, color, ImColor(32, 32, 32, 255));
+    } else {
+        switch(ptype) {
+            case Pin::type::Axis:
+                Axis(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), fVal, color);
+                break;
+            case Pin::type::Button:
+                Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), bVal?IconType::ButtonDown:IconType::ButtonUp, true, color, ImColor(32, 32, 32, 255));
+                break;
+            case Pin::type::Hat:
+                Hat(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), hVal, color);
+                break;
+            case Pin::type::ButtonPressed:
+                Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), IconType::ButtonPressed, true, color, ImColor(32, 32, 32, 255));
+                break;
+            case Pin::type::ButtonReleased:
+                Icon(ImVec2(ImGui::GetTextLineHeight(), ImGui::GetTextLineHeight()), IconType::ButtonReleased, true, color, ImColor(32, 32, 32, 255));
+                break;
+        }
     }
 }
 

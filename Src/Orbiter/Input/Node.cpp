@@ -74,17 +74,46 @@ Pin *Node::GetInputPinFromName(const char *iname)
 }
 
 void Node::ComputeLayout() {
+    // If there are both "New" input and output pins,
+    // we want them to be aligned at the bottom of the node
+    if(newIn && newOut) {
+        int ni = inputs.size();
+        int no = outputs.size();
+        dummyoutputs = 0;
+        dummyinputs = 0;
+        if(ni > no) {
+            dummyoutputs = ni - no;
+        } else if(ni < no) {
+            dummyinputs = no - ni;
+        }
+    }
+
+
+    bool hasInputs = false;
+    bool hasOutputs = false;
     float widthName = ImGui::CalcTextSize(name.c_str()).x;
 
     float maxWidthInput = 0.0f;
     for(Pin &input: inputs) {
+        hasInputs = true;
         float sz = ImGui::CalcTextSize(input.displayname.c_str()).x;
+        if(sz > maxWidthInput) maxWidthInput = sz;
+    }
+    if(newIn) {
+        hasInputs = true;
+        float sz = ImGui::CalcTextSize(newIn->displayname.c_str()).x;
         if(sz > maxWidthInput) maxWidthInput = sz;
     }
 
     maxWidthOutput = 0.0f;
     for(Pin &output: outputs) {
+        hasOutputs = true;
         float sz = ImGui::CalcTextSize(output.displayname.c_str()).x;
+        if(sz > maxWidthOutput) maxWidthOutput = sz;
+    }
+    if(newOut) {
+        hasOutputs = true;
+        float sz = ImGui::CalcTextSize(newOut->displayname.c_str()).x;
         if(sz > maxWidthOutput) maxWidthOutput = sz;
     }
 
@@ -92,9 +121,10 @@ void Node::ComputeLayout() {
 
     extraspacing = widthName - maxWidthInput - maxWidthOutput;
 
-    if(inputs.size() > 0 && outputs.size() > 0) {
+    if(hasInputs && hasOutputs) {
         extraspacing -= 2.0f * ImGui::GetTextLineHeight() + 3.0f * style.ItemSpacing.x;
-    } else if (inputs.size() > 0) {
+        extraspacing -= 2.0f * ImGui::GetTextLineHeight() + 3.0f * style.ItemSpacing.x;
+    } else if (hasInputs) {
         extraspacing -= ImGui::GetTextLineHeight() + 2.0f * style.ItemSpacing.x;
     }
 
@@ -128,23 +158,38 @@ void Node::Draw(std::function<bool(const Pin *)> filter) {
     ImVec2 hmax = ImGui::GetItemRectMax();
 
 
-    if(inputs.size() > 0) {
+    if(inputs.size() > 0 || newIn) {
         ImGui::BeginGroup();
+        for(int i = 0; i < dummyinputs; i++) {
+            ImGui::NewLine();
+        }
+
         for(Pin &input:inputs) {
             input.Draw(filter);
         }
+        if(newIn) {
+            newIn->Draw(filter);
+        }
         ImGui::EndGroup();
 
-        if(outputs.size() > 0) ImGui::SameLine();
+        if(outputs.size() > 0 || newOut) ImGui::SameLine();
     }
 
     ImGui::Dummy(ImVec2(extraspacing, 0));ImGui::SameLine();
     
     ImGui::BeginGroup();
+    for(int i = 0; i < dummyoutputs; i++) {
+        ImGui::NewLine();
+    }
     for(Pin &output:outputs) {
         ImGui::Dummy(ImVec2(maxWidthOutput - ImGui::CalcTextSize(output.displayname.c_str()).x,0));
         ImGui::SameLine();
         output.Draw(filter);
+    }
+    if(newOut) {
+        ImGui::Dummy(ImVec2(maxWidthOutput - ImGui::CalcTextSize(newOut->displayname.c_str()).x,0));
+        ImGui::SameLine();
+        newOut->Draw(filter);
     }
     ImGui::EndGroup();
         

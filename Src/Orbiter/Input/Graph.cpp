@@ -8,6 +8,7 @@
 #include "NodeModSelector.h"
 #include "NodeTimeAccel.h"
 #include "NodeRCSMode.h"
+#include "NodeFilter.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -66,17 +67,27 @@ ControllerGraph::~ControllerGraph()
     ed::DestroyEditor(m_Context);
 }
 
-void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
-    assert(node->initialized);
-    for(Pin &pin: node->inputs) {
-        assert(pins.count(pin.id.AsPointer()) == 0);
+void ControllerGraph::UpdatePinMapping(Node *node)
+{
+     for(Pin &pin: node->inputs) {
         pins[pin.id.AsPointer()] = &pin;
     }
     for(Pin &pin: node->outputs) {
-        assert(pins.count(pin.id.AsPointer()) == 0);
         pins[pin.id.AsPointer()] = &pin;
     }
 
+    if(node->newIn) {
+        pins[node->newIn->id.AsPointer()] = &*node->newIn;
+    }
+    if(node->newOut) {
+        pins[node->newOut->id.AsPointer()] = &*node->newOut;
+    }
+
+}
+
+void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
+    assert(node->initialized);
+    UpdatePinMapping(node.get());
     nodes.emplace_back(std::move(node));
     dirty = true;
 }
@@ -114,13 +125,54 @@ bool ControllerGraph::CanLink(const Pin *a, const Pin *b) {
     const Pin *in = a;
     const Pin *out = b;
 
+    // Same node
     if(a->parent == b->parent) return false;
 
     if(a->pkind == Pin::kind::Output) {
         in = b;
         out = a;
     }
+
+    // Check if adding a link would create a cycle
+    // i.e. if the input node can already reach the output node.
+    // Adapted from https://en.wikipedia.org/wiki/Depth-first_search
+    auto createsCycle = [this](const Pin *in, const Pin *out) {
+        std::vector<Node*> pending = { in->parent };
+        std::unordered_set<Node*> visited;
+
+        while (!pending.empty()) {
+            Node *node = pending.back();
+            pending.pop_back();
+
+            if (node == out->parent) return true;
+            if (!visited.insert(node).second) continue;
+
+            for (const auto& link : links) {
+                Pin *from = PinFromId(link.OutputId);
+                if (from->parent != node) continue;
+
+                Pin *to = PinFromId(link.InputId);
+                pending.push_back(to->parent);
+            }
+        }
+        return false;
+    };
+
+    // Reject input<->input and output<->output links
     if(in->pkind == out->pkind) return false;
+
+    // Handle "New" pins
+    if(in->newPin && out->newPin) return false;
+    if(in->newPin) {
+        if(in->ptype == Pin::type::Any) return !createsCycle(in, out);
+        if(in->ptype == out->ptype) return !createsCycle(in, out);
+        return false;
+    }
+    if(out->newPin) {
+        if(out->ptype == Pin::type::Any) return !createsCycle(in, out);
+        if(in->ptype == out->ptype) return !createsCycle(in, out);
+        return false;
+    }
 
     // Button press/released can only be hooks to a Button source
     bool trigger = ((in->ptype == Pin::type::ButtonPressed || in->ptype == Pin::type::ButtonReleased) && out->ptype == Pin::type::Button);
@@ -134,27 +186,7 @@ bool ControllerGraph::CanLink(const Pin *a, const Pin *b) {
         }))
         return false;
 
-    // Check if adding this link would create a cycle
-    // i.e. if the input node can already reach the output node.
-    // Adapted from https://en.wikipedia.org/wiki/Depth-first_search
-    std::vector<Node*> pending = { in->parent };
-    std::unordered_set<Node*> visited;
-
-    while (!pending.empty()) {
-        Node *node = pending.back();
-        pending.pop_back();
-
-        if (node == out->parent) return false;
-        if (!visited.insert(node).second) continue;
-
-        for (const auto& link : links) {
-            Pin *from = PinFromId(link.OutputId);
-            if (from->parent != node) continue;
-
-            Pin *to = PinFromId(link.InputId);
-            pending.push_back(to->parent);
-        }
-    }
+    if(createsCycle(in, out)) return false;
 
     return true;
 }
@@ -338,6 +370,15 @@ void ControllerGraph::DrawEditor()
                 if(!CanLink(ip, op)) {
                     ed::RejectNewItem(ImColor(255, 0, 0), 2.0f);
                 } else if(ed::AcceptNewItem(ImColor(128, 255, 128), 2.0f)) {
+                    if(ip->newPin) {
+                        Pin *np = ip->parent->CreateNewInput(op->ptype);
+                        UpdatePinMapping(np->parent);
+                        startPinId = np->id;
+                    } else if(op->newPin) {
+                        Pin *np = op->parent->CreateNewOutput(ip->ptype);
+                        UpdatePinMapping(np->parent);
+                        endPinId = np->id;
+                    }
                     links.push_back({ ed::LinkId(linkidgen++), startPinId, endPinId });
                     ed::Link(links.back().Id, links.back().InputId, links.back().OutputId);
                     TopologicalSort();
@@ -690,6 +731,7 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeLegacyControls>();
     nodeFactory.Register<NodeJoystick>();
     nodeFactory.Register<NodeCamera>();
+    nodeFactory.Register<NodeFilter>();
     nodeFactory.Register<NodeRCSPrograms>();
     nodeFactory.Register<NodeModSelector>();
     nodeFactory.Register<NodeTimeAccel>();

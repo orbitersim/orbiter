@@ -2,6 +2,7 @@
 
 #include <deque>
 #include <string>
+#include <optional>
 
 #include "Pin.h"
 #include "crude_json.h"
@@ -47,14 +48,43 @@ public:
     std::deque<Pin> inputs;
     std::deque<Pin> outputs;
     float maxWidthOutput = 0.0f; // For right alignment of the text
-    float extraspacing;          // Spacing between input and output groups
+    float extraspacing;         // Spacing between input and output groups
+    int dummyinputs = 0;        // dummies to align the "New" pins at the bottom
+    int dummyoutputs = 0;       // dummies to align the "New" pins at the bottom
     int id;
     bool dirty;
     int pinidgen;
     bool placed = false; // Has been positioned in the editor
     bool initialized = false;
     bool enabled = true; // if false : not shown on editor and ignored when executing the graph
-    bool singleton = false; // 
+    bool singleton = false;
+
+    // Dynamic pins
+    std::optional<Pin> newIn;
+    std::optional<Pin> newOut;
+    void RegisterNewInputPin(const char *name, Pin::type t) {
+        assert(!newOut);
+        assert(!initialized);
+        newIn.emplace(name, name, t, Pin::kind::Input, this, pinidgen++, true);
+    }
+    void RegisterNewOutputPin(const char *name, Pin::type t) {
+        assert(!newOut);
+        assert(!initialized);
+        newOut.emplace(name, name, t, Pin::kind::Output, this, pinidgen++, true);
+    }
+    virtual Pin *CreateNewInput(Pin::type t) {
+        char iname[64];
+        sprintf(iname, "in%d", pinidgen);
+        Pin *p = AddInput(iname, "In", t);
+        return p;
+    }
+    virtual Pin *CreateNewOutput(Pin::type t) {
+        char iname[64];
+        sprintf(iname, "out%d", pinidgen);
+        Pin *p = AddOutput(iname, "Out", t);
+        return p;
+    }
+
     Node(const char *n);
     virtual ~Node() = default;
     template<Pin::type Type>

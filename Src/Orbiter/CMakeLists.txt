@@ -120,6 +120,7 @@ set(common_src
     Input/NodeJoystick.cpp
     Input/NodeLegacyControls.cpp
     Input/NodeCamera.cpp
+    Input/NodeFilter.cpp
     Input/NodeRCSPrograms.cpp
     Input/NodeModSelector.cpp
     Input/NodeTimeAccel.cpp

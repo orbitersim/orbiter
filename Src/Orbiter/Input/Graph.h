@@ -103,6 +103,7 @@ public:
     void AddNode(std::unique_ptr<Node> node);
     void DeleteNode(Node *node);
     bool NodeHasRoom(ImVec2 pos, ImVec2 size);
+    void UpdatePinMapping(Node *node);
     Pin *PinFromId(ed::PinId id) {
         auto it = pins.find(id.AsPointer());
         if(it == pins.end()) return NULL;

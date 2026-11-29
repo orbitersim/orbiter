@@ -38,6 +38,7 @@ public:
         Hat,
         ButtonPressed,
         ButtonReleased,
+        Any,         // Wildcard for "New" pins
     };
     enum class kind {
         Input,
@@ -48,7 +49,7 @@ public:
     Pin(Pin &&) = delete;
     Pin& operator=(Pin&&) = delete;
     ~Pin();
-    Pin(std::string iname, std::string dname, Pin::type t, Pin::kind k, Node *p, ed::PinId id = ed::PinId::Invalid);
+    Pin(const std::string &iname, const std::string &dname, Pin::type t, Pin::kind k, Node *p, ed::PinId id, bool np = false);
     bool operator==(const Pin &other);
     void ReadInputs();
     void Draw(std::function<bool(const Pin *)> filter);
@@ -70,6 +71,8 @@ public:
     bool bValDefault = false;
     Pin::hat hVal;       // Hat
     Pin::hat hValDefault = Pin::hat::CENTERED;
+
+    bool newPin = false;  // "New" pin used to dynamically add pins to a node
 
     struct Context {
         float deadzone = 0.0f;
