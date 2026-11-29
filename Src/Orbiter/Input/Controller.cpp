@@ -10,7 +10,21 @@ static_assert(std::is_same_v<SDL_JoystickID, uint32_t>, "SDL_JoystickID is no lo
 
 extern Orbiter* g_pOrbiter;
 
-static void OpenDlgClbk(void *context)
+static void OpenWizardClbk(void *context)
+{
+    ControllerWizard *wz = (ControllerWizard *)context;
+    oapiOpenDialog(wz);
+}
+
+void ControllerWizard::OnDraw()
+{
+    ControllerGraph *graph = InputController::GetGraph();
+    if(graph->DrawWizard()) {
+        active = false;
+    }
+}
+
+static void OpenEditorClbk(void *context)
 {
     ControllerEditor *ed = (ControllerEditor *)context;
     oapiOpenDialog(ed);
@@ -19,23 +33,24 @@ static void OpenDlgClbk(void *context)
 void ControllerEditor::OnDraw()
 {
     ControllerGraph *graph = InputController::GetGraph();
-//    graph->DrawEditor();
-//    graph->DrawWizard();
-    graph->DrawConfiguration();
+    graph->DrawEditor();
 }
 
 void InputController::GlobalInit()
 {
+    wizard = std::make_unique<ControllerWizard>();
     editor = std::make_unique<ControllerEditor>();
     ControllerGraph::GlobalInit();
     graph = new ControllerGraph();
 
-    m_cmd = oapiRegisterCustomCmd((char*)"Joystick configuration", (char*)"Advanced joystick configuration", OpenDlgClbk, editor.get());
+    m_cmdWizard = oapiRegisterCustomCmd((char*)"Joystick configuration wizard", (char*)"Joystick configuration wizard", OpenWizardClbk, wizard.get());
+    m_cmdEditor = oapiRegisterCustomCmd((char*)"Joystick expert configuration", (char*)"Joystick expert configuration", OpenEditorClbk, editor.get());
 
 }
 
 void InputController::GlobalExit()
 {
+    wizard.reset();
     editor.reset();
     delete graph;
 }

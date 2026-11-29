@@ -40,7 +40,7 @@ static void ADIDrawCloud(ImDrawList* dl, ImVec2 center, float scale, float bank,
 
     const float radii[] = { 9.0f, 13.0f, 9.0f };
 
-    for (int i = 0; i < 3; ++i) {
+    for(int i = 0; i < 3; ++i) {
         const ImVec2 offset(offsets[i].x * scale, offsets[i].y * scale);
         const ImVec2 p = ADIRotate(offset, bank);
 
@@ -101,10 +101,10 @@ static void DrawADI(ImVec2 size, float pitch, float bank, float yaw)
         {-extent, extent}
     };
 
-    for (ImVec2& p : skyPoints)
+    for(ImVec2& p: skyPoints)
         p = ADITransform(p, center, bank);
 
-    for (ImVec2& p : groundPoints)
+    for(ImVec2& p: groundPoints)
         p = ADITransform(p, center, bank);
 
     dl->AddConvexPolyFilled(skyPoints, 4, sky);
@@ -124,8 +124,7 @@ static void DrawADI(ImVec2 size, float pitch, float bank, float yaw)
         { 0.48f, -0.30f, 0.65f}
     };
 
-    for (const Cloud& cloud : clouds)
-    {
+    for(const Cloud& cloud: clouds) {
         float x = cloud.x * radius + cloudOffset;
         float y = cloud.y * radius + horizon;
 
@@ -145,7 +144,7 @@ static void DrawADI(ImVec2 size, float pitch, float bank, float yaw)
     // Horizon line
     // -------------------------------------------------
 
-    if (fabsf(horizon) < radius) {
+    if(fabsf(horizon) < radius) {
         float x = sqrtf(radius * radius - horizon * horizon);
 
         ImVec2 p1 = ADITransform(ImVec2(-x, horizon), center, bank);
@@ -220,14 +219,14 @@ static void DrawEngineIndicator(ImVec2 size, float val)
     // Main engine: grows upwards from neutral
     const float mainFill = mainHeight * mainPower;
 
-    if (mainFill > 0.0f) {
+    if(mainFill > 0.0f) {
         dl->AddRectFilled(ImVec2(columnLeft, centerY - mainFill), ImVec2(columnRight, centerY), green);
     }
 
     // Retrothrusters: grows downwards from neutral
     const float retroFill = retroHeight * retroPower;
 
-    if (retroFill > 0.0f) {
+    if(retroFill > 0.0f) {
         dl->AddRectFilled(ImVec2(columnLeft, centerY), ImVec2(columnRight, centerY + retroFill), red);
     }
 
@@ -235,14 +234,14 @@ static void DrawEngineIndicator(ImVec2 size, float val)
     constexpr int mainTicks = 12;
     constexpr int retroTicks = 4;
 
-    for (int i = 0; i <= mainTicks; ++i) {
+    for(int i = 0; i <= mainTicks; ++i) {
         float y = top + mainHeight * i / mainTicks;
         float tickWidth = (i % 3 == 0) ? width * 0.32f : width * 0.18f;
 
         dl->AddLine(ImVec2(pos.x + (width - tickWidth) * 0.5f, y), ImVec2(pos.x + (width + tickWidth) * 0.5f, y), tick, 1.0f);
     }
 
-    for (int i = 1; i <= retroTicks; ++i) {
+    for(int i = 1; i <= retroTicks; ++i) {
         float y = centerY + retroHeight * i / retroTicks;
         float tickWidth = (i % 2 == 0) ? width * 0.32f : width * 0.18f;
 
@@ -312,7 +311,7 @@ static void DrawStarfield(ImVec2 size, float yaw, float pitch)
 
     dl->PushClipRect(pos, pos + size);
 
-    for (const Star& star : stars)
+    for(const Star &star: stars)
     {
         // Wrap in a square viewport.
         float x = wrap(star.x * radius + shiftX + radius, 2.0f * radius);
@@ -327,8 +326,7 @@ static void DrawStarfield(ImVec2 size, float yaw, float pitch)
         float dx = p.x - center.x;
         float dy = p.y - center.y;
 
-        if (dx * dx + dy * dy <= radius * radius)
-        {
+        if(dx * dx + dy * dy <= radius * radius) {
             ImU32 color = IM_COL32(210, 220, 255, (int)star.brightness);
             dl->AddCircleFilled(p, star.size, color);
         }
@@ -403,38 +401,55 @@ bool HatAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> n
     }
 }
 
+void ButtonAssignment::ToJSON(crude_json::value &out) {
+    out["button"] = std::to_string(button);
+    out["joystick"] = std::to_string(jsnode->id);
+}
 
-struct ButtonAssignment {
-    NodeJoystick *jsnode;
-    int button = 0;
-};
+bool ButtonAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
+    Node *node = nodeFromId(std::stoi(in["joystick"].get<std::string>()));
+    jsnode     = dynamic_cast<NodeJoystick *>(node);
+    if(jsnode) {
+        button = std::stoi(in["button"].get<std::string>());
+        return true;
+    } else {
+        return false;
+    }
+}
+
+
 
 
 void WizardConfig::ToJSON(crude_json::value &out) {
     if(pitch) {
         crude_json::value tmp;
         pitch->ToJSON(tmp);
-        out["pitch"].push_back(tmp);
+        out["pitch"] = tmp;
     }
     if(bank) {
         crude_json::value tmp;
         bank->ToJSON(tmp);
-        out["bank"].push_back(tmp);
+        out["bank"] = tmp;
     }
     if(yaw) {
         crude_json::value tmp;
         yaw->ToJSON(tmp);
-        out["yaw"].push_back(tmp);
+        out["yaw"] = tmp;
     }
     if(thrusters) {
         crude_json::value tmp;
         thrusters->ToJSON(tmp);
-        out["thrusters"].push_back(tmp);
+        out["thrusters"] = tmp;
     }
     if(camera) {
         crude_json::value tmp;
         camera->ToJSON(tmp);
-        out["camera"].push_back(tmp);
+        out["camera"] = tmp;
+    }
+    if(modkey) {
+        crude_json::value tmp;
+        modkey->ToJSON(tmp);
+        out["modkey"] = tmp;
     }
 }
 
@@ -463,6 +478,11 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
         HatAssignment tmp;
         if(tmp.FromJSON(in["camera"], nodeFromId))
             camera = tmp;
+    }
+    if(in.contains("modkey")) {
+        ButtonAssignment tmp;
+        if(tmp.FromJSON(in["modkey"], nodeFromId))
+            modkey = tmp;
     }
 
     return true;
@@ -506,13 +526,13 @@ static void TransferFunctionEditor(ImVec2 size, const char *label, AxisAssignmen
 
     ImPlot::SetNextAxesLimits(-1.1, 1.1, -1.1, 1.1, ImGuiCond_Always);
 
-    if (ImPlot::BeginPlot(label, size, ImPlotFlags_NoLegend)) {
+    if(ImPlot::BeginPlot(label, size, ImPlotFlags_NoLegend)) {
         ImPlot::SetupAxes("Input", "Output", ImPlotAxisFlags_Lock | ImPlotAxisFlags_NoTickLabels, ImPlotAxisFlags_Lock | ImPlotAxisFlags_NoTickLabels);
 
         // Plot "transfer" function
         constexpr int N = 101;
         float xs[N], ys[N];
-        for (int i = 0; i < N; ++i) {
+        for(int i = 0; i < N; ++i) {
             float x = -1.f + 2.f * i / (N - 1);
             xs[i] = x;
             ys[i] = TransformAxisValue(ctx, x);
@@ -547,11 +567,11 @@ static void TransferFunctionEditor(ImVec2 size, const char *label, AxisAssignmen
         double dz_pos = ctx->deadzone;
         double dz_neg = -ctx->deadzone;
 
-        if (ImPlot::DragLineX(0, &dz_pos, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
+        if(ImPlot::DragLineX(0, &dz_pos, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
             ctx->deadzone = std::clamp((float)std::abs(dz_pos), 0.f, ctx->saturation - 0.01f);
         }
 
-        if (ImPlot::DragLineX(1, &dz_neg, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
+        if(ImPlot::DragLineX(1, &dz_neg, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
             ctx->deadzone = std::clamp((float)std::abs(dz_neg), 0.f, ctx->saturation - 0.01f);
         }
 
@@ -559,11 +579,11 @@ static void TransferFunctionEditor(ImVec2 size, const char *label, AxisAssignmen
         double sat_pos = ctx->saturation;
         double sat_neg = -ctx->saturation;
 
-        if (ImPlot::DragLineX(2, &sat_pos, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
+        if(ImPlot::DragLineX(2, &sat_pos, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
             ctx->saturation = std::clamp((float)std::abs(sat_pos), ctx->deadzone + 0.01f, 1.f);
         }
 
-        if (ImPlot::DragLineX(3, &sat_neg, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
+        if(ImPlot::DragLineX(3, &sat_neg, invisible_col, 8.f, ImPlotDragToolFlags_None)) {
             ctx->saturation = std::clamp((float)std::abs(sat_neg), ctx->deadzone + 0.01f, 1.f);
         }
 
@@ -639,7 +659,7 @@ struct Candidate {
             auto now = std::chrono::steady_clock::now();
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - when);
 
-            if (elapsed.count() >= DETECT_TIME_MS && bestRange > DETECT_RANGE) {
+            if(elapsed.count() >= DETECT_TIME_MS && bestRange > DETECT_RANGE) {
                 found = true;
             }
         }
@@ -657,9 +677,9 @@ public:
     void Reset(const std::vector<std::unique_ptr<Node>> &nodes) {
         axisRanges.clear();
         bestCandidate = {};
-        for (auto& node : nodes) {
+        for(auto &node: nodes) {
             NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-            if (jsnode && jsnode->IsAttached()) {
+            if(jsnode && jsnode->IsAttached()) {
                 jsnode->enabled = true;
                 Joystick *joy = jsnode->GetJoystick();
                 assert(joy);
@@ -672,8 +692,8 @@ public:
     }
 
     std::optional<Candidate> Update() {
-        for(auto &[jsnode, ranges] : axisRanges) {
-            if (jsnode->IsAttached()) {
+        for(auto &[jsnode, ranges]: axisRanges) {
+            if(jsnode->IsAttached()) {
                 Joystick *joy = jsnode->GetJoystick();
                 assert(joy);
                 auto jstate = joy->GetState();
@@ -703,9 +723,9 @@ public:
     void Reset(const std::vector<std::unique_ptr<Node>> &n) {
         detected.reset();
         nodes.clear();
-        for (auto& node : n) {
+        for(auto &node: n) {
             NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-            if (jsnode && jsnode->IsAttached()) {
+            if(jsnode && jsnode->IsAttached()) {
                 nodes.push_back(jsnode);
             }
         }
@@ -714,9 +734,9 @@ public:
     std::optional<ButtonAssignment> Update() {
         if(detected) return detected;
 
-        for (Node *node : nodes) {
+        for(Node *node: nodes) {
             NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-            if (jsnode && jsnode->IsAttached()) {
+            if(jsnode && jsnode->IsAttached()) {
                 jsnode->enabled = true;
                 Joystick *joy = jsnode->GetJoystick();
                 assert(joy);
@@ -746,9 +766,9 @@ public:
     void Reset(const std::vector<std::unique_ptr<Node>> &n) {
         detected.reset();
         nodes.clear();
-        for (auto& node : n) {
+        for(auto &node: n) {
             NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node.get());
-            if (jsnode && jsnode->IsAttached()) {
+            if(jsnode && jsnode->IsAttached()) {
                 nodes.push_back(jsnode);
             }
         }
@@ -757,9 +777,9 @@ public:
     std::optional<HatAssignment> Update() {
         if(detected) return detected;
 
-        for (Node *node : nodes) {
+        for(Node *node: nodes) {
             NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-            if (jsnode && jsnode->IsAttached()) {
+            if(jsnode && jsnode->IsAttached()) {
                 jsnode->enabled = true;
                 Joystick *joy = jsnode->GetJoystick();
                 assert(joy);
@@ -779,10 +799,9 @@ public:
     }
 };
 
-void ControllerGraph::DrawWizard()
+bool ControllerGraph::DrawWizard()
 {
-    ImGui::Checkbox("Wizard mode", &wizardMode);
-    static AxisDetector detector(nodes);
+    static AxisDetector axisDetector(nodes);
     static ButtonDetector btnDetector(nodes);
     static HatDetector hatDetector(nodes);
     static int state = 0;
@@ -797,7 +816,7 @@ void ControllerGraph::DrawWizard()
         ImGui::PopFont();
         if(aa) {
             if(ImGui::Button("Reset axis configuration")) {
-                detector.Reset(nodes);
+                axisDetector.Reset(nodes);
                 aa.reset();
                 return;
             }
@@ -815,6 +834,11 @@ void ControllerGraph::DrawWizard()
             }
 
             NodeJoystick *jsnode = aa->jsnode;
+            if(!jsnode->IsAttached()) {
+                axisDetector.Reset(nodes);
+                aa.reset();
+                return;
+            }
             Joystick *joy = jsnode->GetJoystick();
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
@@ -848,7 +872,7 @@ void ControllerGraph::DrawWizard()
             ImGui::GetWindowDrawList()->AddText(pos + (size - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), axisDetectText);
 
             ImGui::PopFont();
-            auto candidate = detector.Update();
+            auto candidate = axisDetector.Update();
             if(candidate) {
                 constexpr float defaultDeadzone = 0.1f;
                 constexpr float defaultSaturation = 1.0f;
@@ -857,7 +881,7 @@ void ControllerGraph::DrawWizard()
         }
     };
 
-    auto configureCamera = [this](ImVec2 size, const char *title, const char *axisDetectText, std::optional<HatAssignment> &ha) {
+    auto configureCamera = [this](ImVec2 size, const char *title, const char *axisDetectText, std::optional<HatAssignment> &ha, std::optional<ButtonAssignment> &ba) {
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
         ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
@@ -866,9 +890,11 @@ void ControllerGraph::DrawWizard()
         ImGui::SeparatorText(title);
         ImGui::PopFont();
         if(ha) {
+            ImGui::BeginGroup();
             if(ImGui::Button("Reset camera configuration")) {
                 hatDetector.Reset(nodes);
                 ha.reset();
+                ImGui::EndGroup();
                 return;
             }
 //            ImGui::SameLine();
@@ -876,6 +902,13 @@ void ControllerGraph::DrawWizard()
 //                ha->flip = !ha->flip;
 //            }
             NodeJoystick *jsnode = ha->jsnode;
+            if(!jsnode->IsAttached()) {
+                hatDetector.Reset(nodes);
+                btnDetector.Reset(nodes);
+                ha.reset();
+                ba.reset();
+                return;
+            }
             Joystick *joy = jsnode->GetJoystick();
             auto *jstate = joy->GetState();
             Pin::hat hat = jstate->hats[ha->hat];
@@ -887,6 +920,36 @@ void ControllerGraph::DrawWizard()
             if(hat & Pin::hat::RIGHT) yaw += td.SysDT;
             if(hat & Pin::hat::LEFT)  yaw -= td.SysDT;
             DrawStarfield(ctrlSize, yaw, pitch);
+            ImGui::EndGroup();
+            ImGui::SameLine();
+            if(ba) {
+                if(ImGui::Button("Reset alternative button assignment")) {
+                    btnDetector.Reset(nodes);
+                    ba.reset();
+                    return;
+                }
+
+                const char *configuredText = "Alternative button configured";
+
+                ImVec2 pos = ImGui::GetItemRectMin();
+                ImVec2 textSize = ImGui::CalcTextSize(configuredText);
+
+                ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), configuredText);
+
+            } else {
+                const char *btnDetectText = "Press the button for input alternative mode";
+                ImGui::Dummy(ctrlSize);
+
+                ImVec2 pos = ImGui::GetItemRectMin();
+                ImVec2 textSize = ImGui::CalcTextSize(btnDetectText);
+
+                ImGui::GetWindowDrawList()->AddText(pos + (ctrlSize - textSize) * 0.5f, ImGui::GetColorU32(ImGuiCol_Text), btnDetectText);
+
+                auto candidate = btnDetector.Update();
+                if(candidate) {
+                    ba = { candidate->jsnode, candidate->button };
+                }
+            }
         } else {
             ImGui::Dummy(size);
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -919,7 +982,7 @@ void ControllerGraph::DrawWizard()
             configureAxis(ImVec2(600,300), "Engine throttle", "Move your thrust control", wcfg.thrusters, CONFIGURE_ENGINE);
             break;
         case STATE_CAMERA:
-            configureCamera(ImVec2(600,300), "Camera configuration", "Touch the hat/dpad that controls the camera", wcfg.camera);
+            configureCamera(ImVec2(600,300), "Camera configuration", "Touch the hat/dpad that controls the camera", wcfg.camera, wcfg.modkey);
             break;
         case STATE_ALT:
         {
@@ -939,7 +1002,7 @@ void ControllerGraph::DrawWizard()
 
     const char *prev  = "Previous";
     const char *next  = "Next";
-    const char *apply = "Confirm";
+    const char *apply = "Apply";
 
     float prevWidth  = ImGui::CalcTextSize(prev).x  + ImGui::GetStyle().FramePadding.x * 2;
     float nextWidth  = ImGui::CalcTextSize(next).x  + ImGui::GetStyle().FramePadding.x * 2;
@@ -956,8 +1019,9 @@ void ControllerGraph::DrawWizard()
     ImGui::BeginDisabled(state == 0);
     if(ImGui::Button(prev, btnSize)) {
         state--;
-        detector.Reset(nodes);
+        axisDetector.Reset(nodes);
         hatDetector.Reset(nodes);
+        btnDetector.Reset(nodes);
     }
     ImGui::EndDisabled();
 
@@ -966,14 +1030,42 @@ void ControllerGraph::DrawWizard()
     if(state != STATE_ALT) {
         if(ImGui::Button(next, btnSize)) {
             state++;
-            detector.Reset(nodes);
+            axisDetector.Reset(nodes);
             hatDetector.Reset(nodes);
+            btnDetector.Reset(nodes);
         }
     } else {
         if(ImGui::Button(apply, btnSize)) {
-            CreateGraphFromWizard();
+            ImGui::OpenPopup("Apply configuration?");
         }
     }
+
+    bool applied = false;
+
+    if(ImGui::BeginPopupModal("Apply configuration?", nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("Applying this configuration will replace your current controller graph.");
+        ImGui::TextUnformatted("Do you want to continue?");
+
+        ImGui::Separator();
+
+        if(ImGui::Button("Apply")) {
+            CreateGraphFromWizard();
+            Save("graph.json");
+            applied = true;
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::SameLine();
+
+        if(ImGui::Button("Cancel")) {
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    return applied;
 }
 
 void ControllerGraph::CreateGraphFromWizard()
@@ -989,7 +1081,7 @@ void ControllerGraph::CreateGraphFromWizard()
     nodes.erase(
         std::remove_if(nodes.begin(), nodes.end(),
             [this](const std::unique_ptr<Node>& node) {
-                if (dynamic_cast<NodeJoystick*>(node.get()))
+                if(dynamic_cast<NodeJoystick*>(node.get()))
                     return false;
 
                 auto it = nodeFactory.types.find(node->GetTypeName());
@@ -1006,7 +1098,14 @@ void ControllerGraph::CreateGraphFromWizard()
     // Recreate links
     links.clear();
 
-    auto linkJoyPin = [this](std::optional<AxisAssignment> &aa, const char *inputPin) {
+
+    Node *n = GetNodeOfType("NodeLegacyControls");
+    assert(n);
+    NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(n);
+    assert(legacy);
+    legacy->enabled = true;
+
+    auto linkJoyPin = [this, legacy](std::optional<AxisAssignment> &aa, const char *inputPin) {
         if(aa) {
             NodeJoystick *jsnode = aa->jsnode;
             int axis = aa->axis;
@@ -1017,27 +1116,32 @@ void ControllerGraph::CreateGraphFromWizard()
             output->context.rescale    = aa->rescale;
             output->context.flip       = aa->invert;
 
-            Node *n = GetNodeOfType("NodeLegacyControls");
-            assert(n);
-            NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(n);
-            assert(legacy);
             Pin *input = legacy->GetInputPinFromName(inputPin);
             assert(input);
             links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
         }
     };
 
-    auto linkCameraPin = [this](std::optional<HatAssignment> &ha, const char *inputPin) {
+    auto linkCameraPin = [this, legacy](std::optional<HatAssignment> &ha, const char *inputPin) {
         if(ha) {
             NodeJoystick *jsnode = ha->jsnode;
             int hat = ha->hat;
             Pin *output = jsnode->PinFromHat(hat);
             assert(output);
 
-            Node *n = GetNodeOfType("NodeLegacyControls");
-            assert(n);
-            NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(n);
-            assert(legacy);
+            Pin *input = legacy->GetInputPinFromName(inputPin);
+            assert(input);
+            links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+        }
+    };
+
+    auto linkAltmodePin = [this, legacy](std::optional<ButtonAssignment> &ba, const char *inputPin) {
+        if(ba) {
+            NodeJoystick *jsnode = ba->jsnode;
+            int btn = ba->button;
+            Pin *output = jsnode->PinFromButton(btn);
+            assert(output);
+
             Pin *input = legacy->GetInputPinFromName(inputPin);
             assert(input);
             links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
@@ -1045,11 +1149,12 @@ void ControllerGraph::CreateGraphFromWizard()
     };
 
 
-    linkJoyPin(wcfg.pitch,     "PitchVert");
-    linkJoyPin(wcfg.bank,      "BankYaw");
-    linkJoyPin(wcfg.yaw,       "YawLat");
-    linkJoyPin(wcfg.thrusters, "MainEngine");
-    linkCameraPin(wcfg.camera, "CamPanel");
+    linkJoyPin(wcfg.pitch,      "PitchVert");
+    linkJoyPin(wcfg.bank,       "BankYaw");
+    linkJoyPin(wcfg.yaw,        "YawLat");
+    linkJoyPin(wcfg.thrusters,  "MainEngine");
+    linkCameraPin(wcfg.camera,  "CamPanel");
+    linkAltmodePin(wcfg.modkey, "ModKey");
 
     dirty = true;
     TopologicalSort();

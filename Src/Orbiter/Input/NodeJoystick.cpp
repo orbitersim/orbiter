@@ -214,6 +214,18 @@ Pin *NodeJoystick::PinFromHat(int hat)
     return NULL;
 }
 
+Pin *NodeJoystick::PinFromButton(int button)
+{
+    for(auto &pin: outputs) {
+        if(pin.ptype == Pin::type::Button) {
+            if(button-- == 0) {
+                return &pin;
+            }
+        }
+    }
+    return NULL;
+}
+
 void NodeJoystick::RegisterPins()
 {
     assert(jsonTemplate);

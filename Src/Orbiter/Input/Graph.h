@@ -66,6 +66,14 @@ public:
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
 };
 
+struct ButtonAssignment {
+    NodeJoystick *jsnode;
+    int button = 0;
+
+    void ToJSON(crude_json::value &out);
+    bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
+};
+
 class WizardConfig {
 public:
     std::optional<AxisAssignment> pitch;
@@ -73,6 +81,7 @@ public:
     std::optional<AxisAssignment> yaw;
     std::optional<AxisAssignment> thrusters;
     std::optional<HatAssignment> camera;
+    std::optional<ButtonAssignment> modkey;
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
@@ -96,10 +105,8 @@ public:
     ControllerGraph();
     ~ControllerGraph();
     void Update(bool dryrun);
-    void DrawConfiguration();
-    bool wizardMode = true;
     void DrawEditor();
-    void DrawWizard();
+    bool DrawWizard(); // returns true on apply
     void AddNode(std::unique_ptr<Node> node);
     void DeleteNode(Node *node);
     bool NodeHasRoom(ImVec2 pos, ImVec2 size);
@@ -120,6 +127,7 @@ public:
     static void GlobalInit();
     bool HasNodeOfType(const std::string &type);
     Node *GetNodeOfType(const std::string &type);
+    Node *GetNodeFromId(int id);
     void CreateSingletonNodes();
     void CreateGraphFromWizard();
 };

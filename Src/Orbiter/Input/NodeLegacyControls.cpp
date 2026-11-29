@@ -65,7 +65,7 @@ void NodeLegacyControls::AddJoystickCtrl(float ctrlJoystick[15])
 {
     if(!select) return;
 
-    ctrlJoystick[THGROUP_MAIN] = -MainEngine;
+    ctrlJoystick[THGROUP_MAIN] = MainEngine;
     
     float x = BankYaw;
     float y = PitchVert;

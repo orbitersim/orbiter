@@ -215,17 +215,8 @@ bool ControllerGraph::NodeHasRoom(ImVec2 pos, ImVec2 size)
     return true;
 }
 
-void ControllerGraph::DrawConfiguration()
-{
-    if(wizardMode)
-        DrawWizard();
-    else
-        DrawEditor();
-}
-
 void ControllerGraph::DrawEditor()
 {
-    ImGui::Checkbox("Wizard mode", &wizardMode);
     ed::SetCurrentEditor(m_Context);
 
     if(ImGui::Button("Save")) {
@@ -630,6 +621,16 @@ Node *ControllerGraph::GetNodeOfType(const std::string &type)
     return NULL;
 }
 
+Node *ControllerGraph::GetNodeFromId(int id)
+{
+    for(auto &n: nodes) {
+        if(id == n->id) {
+            return n.get();
+        }
+    }
+    return NULL;
+}
+
 void ControllerGraph::CreateSingletonNodes()
 {
     for(auto &nodeinfo: nodeFactory.types) {
@@ -661,6 +662,11 @@ void ControllerGraph::Save(const char *path)
 
     out["linkidgen"] = std::to_string(linkidgen);
     out["nodeidgen"] = std::to_string(nodeidgen);
+
+    crude_json::value wizard;
+    wcfg.ToJSON(wizard);
+    out["wizard"] = wizard;
+
     out.save(path, 4);
 }
 
@@ -718,6 +724,10 @@ bool ControllerGraph::Load(const char *path)
                     oapiAddNotification(OAPINOTIF_ERROR, "Invalid link in JSON file");
                 }
             }
+        }
+
+        if(json.contains("wizard")) {
+            wcfg.FromJSON(json["wizard"], [this](int id) { return GetNodeFromId(id); });
         }
 
         CreateSingletonNodes();
