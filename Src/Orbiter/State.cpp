@@ -33,10 +33,15 @@ State::State ()
 	solsys = "Sol";         // default name
 }
 
-void State::Update ()
+bool State::Update ()
 {
+	if (!g_focusobj) {
+		focus.clear();
+		return false;
+	}
 	mjd  = td.MJD1;
 	focus = g_focusobj->Name();
+	return true;
 }
 
 bool State::Read (const char *fname)
