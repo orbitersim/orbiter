@@ -400,6 +400,7 @@ private:
 	bool            bRunning;      // simulation is running
 	bool            bRequestRunning; // pause/resume request
 	bool            bSession;      // simulation session in progress
+	bool            bSimStarted;   // plugin clbkSimulationStart callbacks have been invoked
 	BOOL            bEnableAtt;    // TRUE if manual attitude control (keyboard or joystick) is enabled
 	bool            bRecord;       // true if flight is being recorded
 	bool            bPlayback;     // true if flight is being played back
