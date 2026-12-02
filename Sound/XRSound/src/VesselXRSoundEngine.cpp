@@ -115,6 +115,7 @@ bool VesselXRSoundEngine::SetDefaultSoundEnabled(const XRSound::DefaultSoundID s
 
         pContext->bEnabled = bEnabled;
         UpdateSoundState(*pContext);    // disable or enable it immediately instead of waiting for the next timestep
+        bSuccess = true;
     }
 
     return bSuccess;
