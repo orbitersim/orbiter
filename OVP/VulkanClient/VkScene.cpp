@@ -7,6 +7,8 @@
 
 #include "VkScene.h"
 #include "VkCelSphere.h"
+#include "VkMeshRenderer.h"
+#include "VkVVessel.h"
 #include "VulkanClient.h"
 #include "VkSwapchain.h"
 #include "VkLog.h"
@@ -31,8 +33,9 @@ VkScene::VkScene(oapi::VulkanClient *client, DWORD w, DWORD h)
 
 VkScene::~VkScene()
 {
-	celSphere.reset();
 	DeleteAllVisuals();
+	meshRenderer.reset();
+	celSphere.reset();
 }
 
 void VkScene::SetViewportSize(DWORD w, DWORD h)
@@ -73,6 +76,14 @@ void VkScene::Initialise()
 		celSphere = std::make_unique<VkCelSphere>(gc, this);
 		if (!celSphere->Init())
 			VkLogWarn("VkScene: VkCelSphere initialisation incomplete");
+
+		if (VkSwapchain *swap = gc->GetSwapchain()) {
+			meshRenderer = std::make_unique<VkMeshRenderer>();
+			if (!meshRenderer->Init(*gc, *swap)) {
+				VkLogWarn("VkScene: VkMeshRenderer initialisation failed");
+				meshRenderer.reset();
+			}
+		}
 	}
 }
 
@@ -193,10 +204,12 @@ void VkScene::CheckVisual(OBJHANDLE hObj)
 	oapiGetGlobalPos(hObj, &pos);
 	const double rad = oapiGetSize(hObj);
 	const double dst = dist(pos, Camera.pos);
-	if (dst < 1e-3)
+	double apprad = 1e6;
+	if (dst >= 1e-3)
+		apprad = (rad * double(viewH)) / (dst * std::max(0.01, double(Camera.aperture)));
+	else if (hObj != oapiCameraTarget() && hObj != oapiGetFocusObject())
 		return;
 
-	double apprad = (rad * double(viewH)) / (dst * std::max(0.01, double(Camera.aperture)));
 	const int objtp = oapiGetObjectType(hObj);
 
 	VOBJREC *pv = FindVisual(hObj);
@@ -288,6 +301,12 @@ void VkScene::Update()
 		CheckVisual(hObj);
 		++iVCheck;
 	}
+	if (hSun && !FindVisual(hSun))
+		CheckVisual(hSun);
+	if (OBJHANDLE hFocus = oapiGetFocusObject(); hFocus && !FindVisual(hFocus))
+		CheckVisual(hFocus);
+	if (Camera.hTarget && !FindVisual(Camera.hTarget))
+		CheckVisual(Camera.hTarget);
 
 	if (hSun) {
 		VECTOR3 rpos;
@@ -348,12 +367,15 @@ bool VkScene::UpdateCamVis()
 
 	RenderList.clear();
 
+	const bool bInternal = oapiCameraInternal();
+	const OBJHANDLE hFocus = bInternal ? oapiGetFocusObject() : nullptr;
+
 	for (VOBJREC *pv = vobjFirst; pv; pv = pv->next) {
 		VkVObject *vo = pv->vobj;
 		if (!vo)
 			continue;
 		vo->ReOrigin(Camera.pos);
-		const bool vis = vo->IsVisible();
+		const bool vis = vo->IsVisible() || (bInternal && vo->Object() == hFocus);
 		vo->Activate(vis || vo->Type() == OBJTP_PLANET || vo->Type() == OBJTP_STAR);
 		if (vis && vo->Type() == OBJTP_VESSEL)
 			RenderList.push_back(vo);
@@ -369,7 +391,35 @@ void VkScene::RenderMainScene(VkSwapchain &swapchain)
 	++dwFrameId;
 
 	UpdateCameraFromOrbiter(RENDERPASS_MAINSCENE);
+
+	for (VOBJREC *pv = vobjFirst; pv; pv = pv->next) {
+		if (pv->vobj && pv->type == OBJTP_VESSEL)
+			pv->vobj->UpdateAnimations(true);
+	}
+
 	UpdateCamVis();
+
+	const VkCommandBuffer cmd = swapchain.CurrentCommandBuffer();
+	const uint32_t frameIdx = swapchain.CurrentFrameIndex();
+	const bool canRecord = swapchain.IsFrameRecording() && cmd != VK_NULL_HANDLE;
+
+	VkVVessel *vFocus = nullptr;
+	if (oapiCameraInternal())
+		vFocus = dynamic_cast<VkVVessel *>(GetVisObject(oapiGetFocusObject()));
+
+	if (canRecord) {
+		if (meshRenderer)
+			meshRenderer->BeginFrame(frameIdx);
+
+		for (VOBJREC *pv = vobjFirst; pv; pv = pv->next) {
+			if (pv->vobj && pv->type == OBJTP_STAR && pv->vobj->IsActive())
+				pv->vobj->PrepareRender(cmd, frameIdx, false);
+		}
+		for (VkVObject *vo : RenderList) {
+			if (vo)
+				vo->PrepareRender(cmd, frameIdx, false);
+		}
+	}
 
 	const VkClearColorValue clearCol = {
 		{ float(sky_color.x), float(sky_color.y), float(sky_color.z), 1.0f }
@@ -377,9 +427,38 @@ void VkScene::RenderMainScene(VkSwapchain &swapchain)
 
 	if (swapchain.BeginScenePass(true, clearCol, true, 1.0f, true)) {
 		if (celSphere)
-			celSphere->Render(swapchain.CurrentCommandBuffer());
-		// Unit 2.4: render active stars & vessels (opaque -> alpha -> VC pass)
+			celSphere->Render(cmd);
+
+		PushCameraFrustumLimits(1.0f, 1e6f);
+		for (VOBJREC *pv = vobjFirst; pv; pv = pv->next) {
+			if (pv->vobj && pv->type == OBJTP_STAR && pv->vobj->IsActive())
+				pv->vobj->Render(cmd);
+		}
+		PopCameraFrustumLimits();
+
+		for (VkVObject *vo : RenderList) {
+			if (auto *vessel = dynamic_cast<VkVVessel *>(vo))
+				vessel->RenderStage(cmd, false, false);
+		}
+		for (VkVObject *vo : RenderList) {
+			if (auto *vessel = dynamic_cast<VkVVessel *>(vo))
+				vessel->RenderStage(cmd, false, true);
+		}
+
 		swapchain.EndScenePass();
+	}
+
+	if (canRecord && vFocus) {
+		vFocus->PrepareRender(cmd, frameIdx, true);
+
+		const float vcFar = std::max(10.0f, float(oapiGetSize(oapiGetFocusObject()) * 2.0));
+		PushCameraFrustumLimits(0.05f, vcFar);
+		if (swapchain.BeginScenePass(false, clearCol, true, 1.0f, true)) {
+			vFocus->RenderStage(cmd, true, false);
+			vFocus->RenderStage(cmd, true, true);
+			swapchain.EndScenePass();
+		}
+		PopCameraFrustumLimits();
 	}
 }
 

@@ -78,10 +78,10 @@ void VkCreateDefaultMat(VkMatExt *out)
 {
 	if (!out)
 		return;
-	out->Ambient   = oapi::FVECTOR3(0.0f, 0.0f, 0.0f);
+	out->Ambient   = oapi::FVECTOR3(1.0f, 1.0f, 1.0f);
 	out->Diffuse   = oapi::FVECTOR4(1.0f, 1.0f, 1.0f, 1.0f);
 	out->Emissive  = oapi::FVECTOR3(0.0f, 0.0f, 0.0f);
-	out->Specular  = oapi::FVECTOR4(0.2f, 0.2f, 0.2f, 50.0f);
+	out->Specular  = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 10.0f);
 	out->Reflect   = oapi::FVECTOR3(0.0f, 0.0f, 0.0f);
 	out->Fresnel   = oapi::FVECTOR3(1.0f, 0.0f, 1024.0f);
 	out->Emission2 = oapi::FVECTOR3(1.0f, 1.0f, 1.0f);
@@ -90,6 +90,14 @@ void VkCreateDefaultMat(VkMatExt *out)
 	out->SpecialFX = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 0.0f);
 	out->Metalness = 0.0f;
 	out->ModFlags  = 0;
+}
+
+void VkCreateMfdMat(VkMatExt *out)
+{
+	if (!out)
+		return;
+	VkCreateDefaultMat(out);
+	out->Emissive = oapi::FVECTOR3(1.0f, 1.0f, 1.0f);
 }
 
 VkMesh::GroupGeom::~GroupGeom()
@@ -124,11 +132,28 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, bool asTemplate)
 	, isTemplate(asTemplate)
 {
 	VkCreateDefaultMat(&defaultMat);
+	VkCreateMfdMat(&mfdMat);
+	VkZeroAABB(&meshBBox);
+	LoadFromHandle(hMesh);
+}
+
+bool VkMesh::LoadFromHandle(MESHHANDLE hMesh)
+{
+	ok = false;
+	groups.clear();
+	materials.clear();
+	textures.clear();
+	grpTransforms.clear();
+	grpCombinedTF.clear();
+	grpTransformed.clear();
+	mTransform = VkMatIdentity();
+	bGlobalTF = false;
+	meshFlags = 0;
 	VkZeroAABB(&meshBBox);
 
 	if (!gc || !hMesh || !gc->GetContext() || !gc->GetContext()->IsValid()) {
-		VkLogErr("VkMesh: invalid client/mesh/context in constructor");
-		return;
+		VkLogErr("VkMesh: invalid client/mesh/context in LoadFromHandle");
+		return false;
 	}
 
 	const DWORD nTex = oapiMeshTextureCount(hMesh) + 1;
@@ -180,9 +205,19 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, bool asTemplate)
 		}
 	}
 
+	grpTransforms.assign(nGrp, VkMatIdentity());
+	grpCombinedTF.assign(nGrp, VkMatIdentity());
+	grpTransformed.assign(nGrp, 0);
+
 	RecomputeMeshBBox();
 	UpdateFlags();
 	ok = true;
+	return true;
+}
+
+bool VkMesh::ReloadFromHandle(MESHHANDLE hMesh)
+{
+	return LoadFromHandle(hMesh);
 }
 
 VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl)
@@ -190,6 +225,7 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl)
 	, materials(tpl.materials)
 	, textures(tpl.textures)
 	, defaultMat(tpl.defaultMat)
+	, mfdMat(tpl.mfdMat)
 	, meshBBox(tpl.meshBBox)
 	, meshFlags(tpl.meshFlags)
 	, modulateMatAlpha(tpl.modulateMatAlpha)
@@ -205,6 +241,7 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl)
 		groups.push_back(std::move(dst));
 	}
 
+	ResetTransformations();
 	UpdateFlags();
 	ok = tpl.ok;
 }
@@ -275,21 +312,7 @@ void VkMesh::BuildGroupFromSpec(DWORD idx, const MESHGROUPEX *mg)
 
 void VkMesh::RecomputeMeshBBox()
 {
-	bool any = false;
-	VkInitAABB(&meshBBox);
-	for (const GroupRec &rec : groups) {
-		if (!rec.geom || rec.geom->vtx.empty())
-			continue;
-		if ((rec.UsrFlag & 0x3u) == 0x3u)
-			continue;
-		VkAddAABB(&rec.geom->bbox, nullptr, &meshBBox, !any);
-		any = true;
-	}
-	if (!any) {
-		VkZeroAABB(&meshBBox);
-	} else {
-		VkUpdateAABB(&meshBBox);
-	}
+	UpdateBoundingBox(nullptr);
 }
 
 void VkMesh::UpdateFlags()
@@ -352,6 +375,10 @@ void VkMesh::GetGroupMaterial(DWORD grpIdx, VkMatExt &out) const
 			out = materials[mi];
 			return;
 		}
+		if (groups[grpIdx].MFDScreenId != 0) {
+			out = mfdMat;
+			return;
+		}
 	}
 	out = defaultMat;
 }
@@ -360,7 +387,7 @@ bool VkMesh::IsGroupAdditive(DWORD grpIdx) const
 {
 	if (grpIdx >= groups.size())
 		return false;
-	return (groups[grpIdx].UsrFlag & 0x08u) != 0;
+	return (groups[grpIdx].UsrFlag & 0x08u) != 0 || (groups[grpIdx].MFDScreenId == 0x100u);
 }
 
 bool VkMesh::IsGroupTranslucent(DWORD grpIdx, VkSurfNative *texOverride) const
@@ -752,19 +779,24 @@ int VkMesh::GetGroup(DWORD grpidx, GROUPREQUESTSPEC *grs) const
 
 void VkMesh::UpdateBoundingBox(const oapi::FMATRIX4 *m)
 {
-	if (!m) {
-		RecomputeMeshBBox();
-		return;
-	}
-
 	bool any = false;
 	VkInitAABB(&meshBBox);
-	for (const GroupRec &rec : groups) {
+	for (DWORD g = 0; g < groups.size(); ++g) {
+		const GroupRec &rec = groups[g];
 		if (!rec.geom || rec.geom->vtx.empty())
 			continue;
 		if ((rec.UsrFlag & 0x3u) == 0x3u)
 			continue;
-		VkAddAABB(&rec.geom->bbox, m, &meshBBox, !any);
+
+		const oapi::FMATRIX4 *groupTF = nullptr;
+		oapi::FMATRIX4 combined;
+		if (g < grpCombinedTF.size() && ((g < grpTransformed.size() && grpTransformed[g]) || bGlobalTF)) {
+			combined = m ? VkMatMul(grpCombinedTF[g], *m) : grpCombinedTF[g];
+			groupTF = &combined;
+		} else {
+			groupTF = m;
+		}
+		VkAddAABB(&rec.geom->bbox, groupTF, &meshBBox, !any);
 		any = true;
 	}
 	if (!any) {
@@ -772,6 +804,59 @@ void VkMesh::UpdateBoundingBox(const oapi::FMATRIX4 *m)
 	} else {
 		VkUpdateAABB(&meshBBox);
 	}
+}
+
+void VkMesh::ResetTransformations()
+{
+	mTransform = VkMatIdentity();
+	bGlobalTF = false;
+	const size_t nGrp = groups.size();
+	grpTransforms.assign(nGrp, VkMatIdentity());
+	grpCombinedTF.assign(nGrp, VkMatIdentity());
+	grpTransformed.assign(nGrp, 0);
+}
+
+void VkMesh::TransformGroup(DWORD n, const oapi::FMATRIX4 *m)
+{
+	if (!ok || !m || n >= groups.size())
+		return;
+	if (grpTransforms.size() != groups.size())
+		ResetTransformations();
+
+	grpTransforms[n] = VkMatMul(grpTransforms[n], *m);
+	grpTransformed[n] = 1;
+	grpCombinedTF[n] = bGlobalTF ? VkMatMul(mTransform, grpTransforms[n]) : grpTransforms[n];
+}
+
+void VkMesh::Transform(const oapi::FMATRIX4 *m)
+{
+	if (!ok || !m)
+		return;
+	if (grpTransforms.size() != groups.size())
+		ResetTransformations();
+
+	bGlobalTF = true;
+	mTransform = VkMatMul(mTransform, *m);
+	for (DWORD g = 0; g < groups.size(); ++g) {
+		if (grpTransformed[g])
+			grpCombinedTF[g] = VkMatMul(mTransform, grpTransforms[g]);
+		else
+			grpCombinedTF[g] = mTransform;
+	}
+}
+
+bool VkMesh::HasGroupTransform(DWORD grpIdx) const
+{
+	if (bGlobalTF)
+		return true;
+	return grpIdx < grpTransformed.size() && grpTransformed[grpIdx] != 0;
+}
+
+oapi::FMATRIX4 VkMesh::GetGroupWorldMatrix(DWORD grpIdx, const oapi::FMATRIX4 &mVesselWorld) const
+{
+	if (grpIdx < grpCombinedTF.size() && HasGroupTransform(grpIdx))
+		return VkMatMul(grpCombinedTF[grpIdx], mVesselWorld);
+	return mVesselWorld;
 }
 
 void VkMesh::SyncDynamicBuffers(uint32_t frameIdx)

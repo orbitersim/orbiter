@@ -45,8 +45,8 @@ constexpr uint32_t VK_MATEX_SPECIALFX = 0x400;
  */
 struct VkMatExt {
 	oapi::FVECTOR4 Diffuse{ 1.0f, 1.0f, 1.0f, 1.0f };
-	oapi::FVECTOR4 Specular{ 0.2f, 0.2f, 0.2f, 50.0f }; ///< xyz = color, w = power
-	oapi::FVECTOR3 Ambient{ 0.0f, 0.0f, 0.0f };
+	oapi::FVECTOR4 Specular{ 0.0f, 0.0f, 0.0f, 10.0f }; ///< xyz = color, w = power
+	oapi::FVECTOR3 Ambient{ 1.0f, 1.0f, 1.0f };
 	oapi::FVECTOR3 Emissive{ 0.0f, 0.0f, 0.0f };
 	oapi::FVECTOR3 Reflect{ 0.0f, 0.0f, 0.0f };
 	oapi::FVECTOR3 Emission2{ 1.0f, 1.0f, 1.0f };
@@ -61,6 +61,7 @@ struct VkMatExt {
 void VkCreateMatExt(const MATERIAL *in, VkMatExt *out);
 void VkGetMatExt(const VkMatExt *in, MATERIAL *out);
 void VkCreateDefaultMat(VkMatExt *out);
+void VkCreateMfdMat(VkMatExt *out);
 
 /**
  * \brief Vulkan device-specific mesh holding Copy-on-Write GPU vertex/index groups,
@@ -92,7 +93,7 @@ public:
 		DWORD UsrFlag = 0;
 		WORD zBias = 0;
 		WORD Flags = 0;
-		WORD MFDScreenId = 0xFFFF;
+		WORD MFDScreenId = 0;
 	};
 
 	VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, bool asTemplate = false);
@@ -139,6 +140,30 @@ public:
 	void UpdateBoundingBox(const oapi::FMATRIX4 *m = nullptr);
 
 	/**
+	 * \brief Reset all per-mesh and per-group animation transforms to identity.
+	 */
+	void ResetTransformations();
+
+	/**
+	 * \brief Post-multiply a single group's local transform matrix by m.
+	 */
+	void TransformGroup(DWORD n, const oapi::FMATRIX4 *m);
+
+	/**
+	 * \brief Post-multiply the mesh-wide animation transform by m.
+	 */
+	void Transform(const oapi::FMATRIX4 *m);
+
+	/**
+	 * \brief Reload mesh geometry, materials, and textures in-place from an Orbiter MESHHANDLE.
+	 */
+	bool ReloadFromHandle(MESHHANDLE hMesh);
+
+	const oapi::FMATRIX4 *GetTransformPtr() const { return bGlobalTF ? &mTransform : nullptr; }
+	bool HasGroupTransform(DWORD grpIdx) const;
+	oapi::FMATRIX4 GetGroupWorldMatrix(DWORD grpIdx, const oapi::FMATRIX4 &mVesselWorld) const;
+
+	/**
 	 * \brief Upload any CPU-modified dynamic group vertex buffers for the current frame-in-flight slot.
 	 */
 	void SyncDynamicBuffers(uint32_t frameIdx);
@@ -156,6 +181,7 @@ public:
 		bool bTextured);
 
 private:
+	bool LoadFromHandle(MESHHANDLE hMesh);
 	void BuildGroupFromSpec(DWORD idx, const MESHGROUPEX *mg);
 	void RecomputeMeshBBox();
 	void UpdateFlags();
@@ -163,12 +189,18 @@ private:
 
 	oapi::VulkanClient *gc = nullptr;
 	std::vector<GroupRec> groups;
+	std::vector<oapi::FMATRIX4> grpTransforms;
+	std::vector<oapi::FMATRIX4> grpCombinedTF;
+	std::vector<uint8_t> grpTransformed;
+	oapi::FMATRIX4 mTransform = VkMatIdentity();
 	std::vector<VkMatExt> materials;
 	std::vector<VkSurfNative *> textures; ///< Index 0 is nullptr ("no texture"); 1..N mirror .msh TEXTURES
 	VkMatExt defaultMat{};
+	VkMatExt mfdMat{};
 	VkBBox meshBBox{};
 	DWORD meshFlags = 0;
 	bool modulateMatAlpha = false;
+	bool bGlobalTF = false;
 	bool isTemplate = false;
 	bool ok = false;
 	std::string name;

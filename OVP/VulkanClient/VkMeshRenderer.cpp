@@ -1,0 +1,685 @@
+// ==============================================================
+// VkMeshRenderer.cpp
+// Scene 3D mesh and billboard pipeline / dynamic UBO / descriptor manager
+// Part of the ORBITER VISUALISATION PROJECT (OVP) - VulkanClient
+// Licensed under the MIT License
+// ==============================================================
+
+#include "VkMeshRenderer.h"
+#include "VkMesh.h"
+#include "VkPad.h"
+#include "VkVertex.h"
+#include "VulkanClient.h"
+#include "VkLog.h"
+#include "Shaders/BillboardVertSpv.h"
+#include "Shaders/BillboardFragSpv.h"
+#include "Shaders/MeshBasicVertSpv.h"
+#include "Shaders/MeshBasicFragSpv.h"
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+
+namespace {
+
+struct BillboardPC {
+	oapi::FMATRIX4 mWVP;
+	oapi::FVECTOR4 vColor;
+};
+static_assert(sizeof(BillboardPC) == 80, "BillboardPC must be 80 bytes");
+
+inline VkDeviceSize AlignUp(VkDeviceSize val, VkDeviceSize align)
+{
+	if (align <= 1)
+		return val;
+	return ((val + align - 1) / align) * align;
+}
+
+} // namespace
+
+VkMeshRenderer::~VkMeshRenderer()
+{
+	Destroy();
+}
+
+bool VkMeshRenderer::Init(oapi::VulkanClient &gc, VkSwapchain &swap)
+{
+	Destroy();
+
+	client = &gc;
+	ctx = gc.GetContext();
+	swapchain = &swap;
+
+	if (!ctx || !ctx->IsValid()) {
+		VkLogErr("VkMeshRenderer::Init: invalid VkContext");
+		Destroy();
+		return false;
+	}
+
+	VkPhysicalDeviceProperties props{};
+	vkGetPhysicalDeviceProperties(ctx->PhysicalDevice(), &props);
+	const VkDeviceSize minAlign = std::max<VkDeviceSize>(256, props.limits.minUniformBufferOffsetAlignment);
+	uboStride = AlignUp(sizeof(VkMeshDrawUBO), minAlign);
+
+	if (!CreateSamplersAndLayouts() || !EnsurePipelines()) {
+		Destroy();
+		return false;
+	}
+
+	VkLogInfo("VkMeshRenderer initialized (uboStride=%llu)", (unsigned long long)uboStride);
+	return true;
+}
+
+void VkMeshRenderer::Destroy()
+{
+	if (ctx && ctx->IsValid()) {
+		const VkDevice dev = ctx->Device();
+		DestroyPipelines();
+
+		for (FrameResources &fr : frames) {
+			for (UboChunk &c : fr.uboChunks)
+				c.buf.Destroy(*ctx);
+			fr.uboChunks.clear();
+			fr.activeChunk = 0;
+
+			for (VkDescriptorPool p : fr.texPools) {
+				if (p != VK_NULL_HANDLE)
+					vkDestroyDescriptorPool(dev, p, nullptr);
+			}
+			fr.texPools.clear();
+			fr.activeTexPool = 0;
+			fr.texCache.clear();
+		}
+
+		if (billboardPipeLayout != VK_NULL_HANDLE) {
+			vkDestroyPipelineLayout(dev, billboardPipeLayout, nullptr);
+			billboardPipeLayout = VK_NULL_HANDLE;
+		}
+		if (meshPipeLayout != VK_NULL_HANDLE) {
+			vkDestroyPipelineLayout(dev, meshPipeLayout, nullptr);
+			meshPipeLayout = VK_NULL_HANDLE;
+		}
+		if (uboDescPool != VK_NULL_HANDLE) {
+			vkDestroyDescriptorPool(dev, uboDescPool, nullptr);
+			uboDescPool = VK_NULL_HANDLE;
+		}
+		if (texSetLayout != VK_NULL_HANDLE) {
+			vkDestroyDescriptorSetLayout(dev, texSetLayout, nullptr);
+			texSetLayout = VK_NULL_HANDLE;
+		}
+		if (uboSetLayout != VK_NULL_HANDLE) {
+			vkDestroyDescriptorSetLayout(dev, uboSetLayout, nullptr);
+			uboSetLayout = VK_NULL_HANDLE;
+		}
+		if (samplerWrap != VK_NULL_HANDLE) {
+			vkDestroySampler(dev, samplerWrap, nullptr);
+			samplerWrap = VK_NULL_HANDLE;
+		}
+		if (samplerClamp != VK_NULL_HANDLE) {
+			vkDestroySampler(dev, samplerClamp, nullptr);
+			samplerClamp = VK_NULL_HANDLE;
+		}
+	}
+
+	cachedColorFmt = VK_FORMAT_UNDEFINED;
+	cachedDepthFmt = VK_FORMAT_UNDEFINED;
+	cachedStencilFmt = VK_FORMAT_UNDEFINED;
+	swapchain = nullptr;
+	ctx = nullptr;
+	client = nullptr;
+}
+
+bool VkMeshRenderer::CreateSamplersAndLayouts()
+{
+	const VkDevice dev = ctx->Device();
+
+	VkPhysicalDeviceProperties props{};
+	vkGetPhysicalDeviceProperties(ctx->PhysicalDevice(), &props);
+	const bool hasAniso = (props.limits.maxSamplerAnisotropy >= 1.0f);
+	const float anisoLevel = hasAniso ? std::min(8.0f, props.limits.maxSamplerAnisotropy) : 1.0f;
+
+	auto makeSampler = [&](VkSamplerAddressMode addr, VkSampler &out) -> bool {
+		VkSamplerCreateInfo sci{};
+		sci.sType            = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+		sci.magFilter        = VK_FILTER_LINEAR;
+		sci.minFilter        = VK_FILTER_LINEAR;
+		sci.mipmapMode       = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+		sci.addressModeU     = addr;
+		sci.addressModeV     = addr;
+		sci.addressModeW     = addr;
+		sci.anisotropyEnable = hasAniso ? VK_TRUE : VK_FALSE;
+		sci.maxAnisotropy    = anisoLevel;
+		sci.minLod           = 0.0f;
+		sci.maxLod           = VK_LOD_CLAMP_NONE;
+		sci.borderColor      = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+		return vkCreateSampler(dev, &sci, nullptr, &out) == VK_SUCCESS;
+	};
+
+	if (!makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT, samplerWrap) ||
+	    !makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, samplerClamp))
+	{
+		VkLogErr("VkMeshRenderer: failed to create samplers");
+		return false;
+	}
+
+	VkDescriptorSetLayoutBinding uboBinding{};
+	uboBinding.binding         = 0;
+	uboBinding.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	uboBinding.descriptorCount = 1;
+	uboBinding.stageFlags      = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+	VkDescriptorSetLayoutCreateInfo uboLci{};
+	uboLci.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	uboLci.bindingCount = 1;
+	uboLci.pBindings    = &uboBinding;
+	if (vkCreateDescriptorSetLayout(dev, &uboLci, nullptr, &uboSetLayout) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreateDescriptorSetLayout(ubo) failed");
+		return false;
+	}
+
+	VkDescriptorSetLayoutBinding texBinding{};
+	texBinding.binding         = 0;
+	texBinding.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	texBinding.descriptorCount = 1;
+	texBinding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+	VkDescriptorSetLayoutCreateInfo texLci{};
+	texLci.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	texLci.bindingCount = 1;
+	texLci.pBindings    = &texBinding;
+	if (vkCreateDescriptorSetLayout(dev, &texLci, nullptr, &texSetLayout) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreateDescriptorSetLayout(tex) failed");
+		return false;
+	}
+
+	VkDescriptorPoolSize uboPoolSize{};
+	uboPoolSize.type            = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	uboPoolSize.descriptorCount = 128;
+
+	VkDescriptorPoolCreateInfo uboPci{};
+	uboPci.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	uboPci.maxSets       = 128;
+	uboPci.poolSizeCount = 1;
+	uboPci.pPoolSizes    = &uboPoolSize;
+	if (vkCreateDescriptorPool(dev, &uboPci, nullptr, &uboDescPool) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreateDescriptorPool(ubo) failed");
+		return false;
+	}
+
+	const VkDescriptorSetLayout meshSets[2] = { uboSetLayout, texSetLayout };
+	VkPipelineLayoutCreateInfo meshPlci{};
+	meshPlci.sType          = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	meshPlci.setLayoutCount = 2;
+	meshPlci.pSetLayouts    = meshSets;
+	if (vkCreatePipelineLayout(dev, &meshPlci, nullptr, &meshPipeLayout) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreatePipelineLayout(mesh) failed");
+		return false;
+	}
+
+	VkPushConstantRange bbRange{};
+	bbRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+	bbRange.offset     = 0;
+	bbRange.size       = sizeof(BillboardPC);
+
+	VkPipelineLayoutCreateInfo bbPlci{};
+	bbPlci.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	bbPlci.setLayoutCount         = 1;
+	bbPlci.pSetLayouts            = &texSetLayout;
+	bbPlci.pushConstantRangeCount = 1;
+	bbPlci.pPushConstantRanges    = &bbRange;
+	if (vkCreatePipelineLayout(dev, &bbPlci, nullptr, &billboardPipeLayout) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreatePipelineLayout(billboard) failed");
+		return false;
+	}
+
+	return true;
+}
+
+bool VkMeshRenderer::EnsurePipelines()
+{
+	if (!ctx || !ctx->IsValid() || !swapchain)
+		return false;
+
+	const VkFormat colorFmt   = swapchain->SceneFormat();
+	const VkFormat depthFmt   = swapchain->DepthFormat();
+	const VkFormat stencilFmt = swapchain->SceneStencilFormat();
+
+	if (pipeOpaque != VK_NULL_HANDLE &&
+	    cachedColorFmt == colorFmt &&
+	    cachedDepthFmt == depthFmt &&
+	    cachedStencilFmt == stencilFmt)
+	{
+		return true;
+	}
+
+	DestroyPipelines();
+
+	const VkDevice dev = ctx->Device();
+	VkShaderModule meshVs = VkCreateShaderModuleFromBytes(dev, g_MeshBasicVertSpv, sizeof(g_MeshBasicVertSpv));
+	VkShaderModule meshFs = VkCreateShaderModuleFromBytes(dev, g_MeshBasicFragSpv, sizeof(g_MeshBasicFragSpv));
+	VkShaderModule bbVs   = VkCreateShaderModuleFromBytes(dev, g_BillboardVertSpv, sizeof(g_BillboardVertSpv));
+	VkShaderModule bbFs   = VkCreateShaderModuleFromBytes(dev, g_BillboardFragSpv, sizeof(g_BillboardFragSpv));
+	if (meshVs == VK_NULL_HANDLE || meshFs == VK_NULL_HANDLE ||
+	    bbVs == VK_NULL_HANDLE || bbFs == VK_NULL_HANDLE)
+	{
+		if (meshVs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, meshVs, nullptr);
+		if (meshFs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, meshFs, nullptr);
+		if (bbVs != VK_NULL_HANDLE)   vkDestroyShaderModule(dev, bbVs, nullptr);
+		if (bbFs != VK_NULL_HANDLE)   vkDestroyShaderModule(dev, bbFs, nullptr);
+		VkLogErr("VkMeshRenderer: failed to create shader modules");
+		return false;
+	}
+
+	auto buildPipe = [&](
+		VkShaderModule vs,
+		VkShaderModule fs,
+		VkPipelineLayout layout,
+		uint32_t attrCount,
+		const VkVertexInputAttributeDescription *attrs,
+		bool depthTest,
+		bool depthWrite,
+		VkBlendFactor dstColorBlend,
+		VkPipeline &outPipe) -> bool
+	{
+		VkPipelineShaderStageCreateInfo stages[2]{};
+		stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
+		stages[0].module = vs;
+		stages[0].pName  = "main";
+		stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+		stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
+		stages[1].module = fs;
+		stages[1].pName  = "main";
+
+		VkVertexInputBindingDescription binding{};
+		binding.binding   = 0;
+		binding.stride    = sizeof(VkNMVERTEX);
+		binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+
+		VkPipelineVertexInputStateCreateInfo vi{};
+		vi.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+		vi.vertexBindingDescriptionCount   = 1;
+		vi.pVertexBindingDescriptions      = &binding;
+		vi.vertexAttributeDescriptionCount = attrCount;
+		vi.pVertexAttributeDescriptions    = attrs;
+
+		VkPipelineInputAssemblyStateCreateInfo ia{};
+		ia.sType    = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+		ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+
+		VkPipelineViewportStateCreateInfo vp{};
+		vp.sType         = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+		vp.viewportCount = 1;
+		vp.scissorCount  = 1;
+
+		VkPipelineRasterizationStateCreateInfo rs{};
+		rs.sType       = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+		rs.polygonMode = VK_POLYGON_MODE_FILL;
+		rs.cullMode    = VK_CULL_MODE_BACK_BIT;
+		rs.frontFace   = VK_FRONT_FACE_CLOCKWISE;
+		rs.lineWidth   = 1.0f;
+
+		VkPipelineMultisampleStateCreateInfo ms{};
+		ms.sType                = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+		ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+		VkPipelineDepthStencilStateCreateInfo ds{};
+		ds.sType            = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+		ds.depthTestEnable  = depthTest ? VK_TRUE : VK_FALSE;
+		ds.depthWriteEnable = depthWrite ? VK_TRUE : VK_FALSE;
+		ds.depthCompareOp   = VK_COMPARE_OP_LESS_OR_EQUAL;
+
+		VkPipelineColorBlendAttachmentState cbAtt{};
+		cbAtt.blendEnable         = VK_TRUE;
+		cbAtt.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+		cbAtt.dstColorBlendFactor = dstColorBlend;
+		cbAtt.colorBlendOp        = VK_BLEND_OP_ADD;
+		cbAtt.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+		cbAtt.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+		cbAtt.alphaBlendOp        = VK_BLEND_OP_ADD;
+		cbAtt.colorWriteMask      =
+			VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+			VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+
+		VkPipelineColorBlendStateCreateInfo cb{};
+		cb.sType           = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+		cb.attachmentCount = 1;
+		cb.pAttachments    = &cbAtt;
+
+		const VkDynamicState dynStates[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+		VkPipelineDynamicStateCreateInfo dyn{};
+		dyn.sType             = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+		dyn.dynamicStateCount = 2;
+		dyn.pDynamicStates    = dynStates;
+
+		VkPipelineRenderingCreateInfo rci{};
+		rci.sType                   = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+		rci.colorAttachmentCount    = 1;
+		rci.pColorAttachmentFormats = &colorFmt;
+		rci.depthAttachmentFormat   = depthFmt;
+		rci.stencilAttachmentFormat = stencilFmt;
+
+		VkGraphicsPipelineCreateInfo pci{};
+		pci.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+		pci.pNext               = &rci;
+		pci.stageCount          = 2;
+		pci.pStages             = stages;
+		pci.pVertexInputState   = &vi;
+		pci.pInputAssemblyState = &ia;
+		pci.pViewportState      = &vp;
+		pci.pRasterizationState = &rs;
+		pci.pMultisampleState   = &ms;
+		pci.pDepthStencilState  = &ds;
+		pci.pColorBlendState    = &cb;
+		pci.pDynamicState       = &dyn;
+		pci.layout              = layout;
+
+		return vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &pci, nullptr, &outPipe) == VK_SUCCESS;
+	};
+
+	const VkVertexInputAttributeDescription meshAttrs[4] = {
+		{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, x) },
+		{ 1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, nx) },
+		{ 2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, tx) },
+		{ 3, 0, VK_FORMAT_R32G32_SFLOAT,    offsetof(VkNMVERTEX, tu) }
+	};
+	const VkVertexInputAttributeDescription bbAttrs[2] = {
+		{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, x) },
+		{ 1, 0, VK_FORMAT_R32G32_SFLOAT,    offsetof(VkNMVERTEX, tu) }
+	};
+
+	const bool ok =
+		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, true,  true,  VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeOpaque) &&
+		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, true,  false, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeTranslucent) &&
+		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, true,  false, VK_BLEND_FACTOR_ONE,                 pipeAdditive) &&
+		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, false, false, VK_BLEND_FACTOR_ONE,                 pipeHud) &&
+		buildPipe(bbVs,   bbFs,   billboardPipeLayout, 2, bbAttrs, false, false, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeBillboard);
+
+	vkDestroyShaderModule(dev, meshVs, nullptr);
+	vkDestroyShaderModule(dev, meshFs, nullptr);
+	vkDestroyShaderModule(dev, bbVs, nullptr);
+	vkDestroyShaderModule(dev, bbFs, nullptr);
+
+	if (!ok) {
+		VkLogErr("VkMeshRenderer: graphics pipeline creation failed");
+		DestroyPipelines();
+		return false;
+	}
+
+	cachedColorFmt   = colorFmt;
+	cachedDepthFmt   = depthFmt;
+	cachedStencilFmt = stencilFmt;
+	return true;
+}
+
+void VkMeshRenderer::DestroyPipelines()
+{
+	if (!ctx || !ctx->IsValid())
+		return;
+	const VkDevice dev = ctx->Device();
+	auto killPipe = [&](VkPipeline &p) {
+		if (p != VK_NULL_HANDLE) {
+			vkDestroyPipeline(dev, p, nullptr);
+			p = VK_NULL_HANDLE;
+		}
+	};
+	killPipe(pipeOpaque);
+	killPipe(pipeTranslucent);
+	killPipe(pipeAdditive);
+	killPipe(pipeHud);
+	killPipe(pipeBillboard);
+}
+
+void VkMeshRenderer::BeginFrame(uint32_t frameIdx)
+{
+	if (!ctx || !ctx->IsValid() || frameIdx >= VkSwapchain::kMaxFramesInFlight)
+		return;
+
+	EnsurePipelines();
+
+	FrameResources &fr = frames[frameIdx];
+	fr.activeChunk = 0;
+	for (UboChunk &c : fr.uboChunks)
+		c.used = 0;
+
+	const VkDevice dev = ctx->Device();
+	for (VkDescriptorPool p : fr.texPools) {
+		if (p != VK_NULL_HANDLE)
+			vkResetDescriptorPool(dev, p, 0);
+	}
+	fr.activeTexPool = 0;
+	fr.texCache.clear();
+}
+
+bool VkMeshRenderer::AddUboChunk(uint32_t frameIdx, uint32_t slotCapacity)
+{
+	FrameResources &fr = frames[frameIdx];
+	UboChunk chunk{};
+	chunk.capacity = slotCapacity;
+	chunk.used     = 0;
+
+	const VkDeviceSize byteSize = VkDeviceSize(slotCapacity) * uboStride;
+	std::vector<uint8_t> zeros(size_t(byteSize), 0);
+	if (!chunk.buf.UploadDynamic(*ctx, zeros.data(), byteSize, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)) {
+		VkLogErr("VkMeshRenderer: failed to allocate UBO chunk (%llu B)", (unsigned long long)byteSize);
+		return false;
+	}
+
+	VkDescriptorSetAllocateInfo dsai{};
+	dsai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	dsai.descriptorPool     = uboDescPool;
+	dsai.descriptorSetCount = 1;
+	dsai.pSetLayouts        = &uboSetLayout;
+	if (vkAllocateDescriptorSets(ctx->Device(), &dsai, &chunk.uboSet) != VK_SUCCESS) {
+		chunk.buf.Destroy(*ctx);
+		VkLogErr("VkMeshRenderer: vkAllocateDescriptorSets(ubo) failed");
+		return false;
+	}
+
+	VkDescriptorBufferInfo bi{};
+	bi.buffer = chunk.buf.buffer;
+	bi.offset = 0;
+	bi.range  = sizeof(VkMeshDrawUBO);
+
+	VkWriteDescriptorSet wds{};
+	wds.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	wds.dstSet          = chunk.uboSet;
+	wds.dstBinding      = 0;
+	wds.descriptorCount = 1;
+	wds.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	wds.pBufferInfo     = &bi;
+	vkUpdateDescriptorSets(ctx->Device(), 1, &wds, 0, nullptr);
+
+	fr.uboChunks.push_back(std::move(chunk));
+	return true;
+}
+
+bool VkMeshRenderer::AllocateUboSlot(
+	uint32_t frameIdx,
+	const VkMeshDrawUBO &ubo,
+	VkDescriptorSet &outUboSet,
+	uint32_t &outDynamicOffset)
+{
+	FrameResources &fr = frames[frameIdx];
+	while (fr.activeChunk < fr.uboChunks.size() &&
+	       fr.uboChunks[fr.activeChunk].used >= fr.uboChunks[fr.activeChunk].capacity)
+	{
+		++fr.activeChunk;
+	}
+	if (fr.activeChunk >= fr.uboChunks.size()) {
+		if (!AddUboChunk(frameIdx, kInitialUboSlotsPerChunk))
+			return false;
+	}
+
+	UboChunk &chunk = fr.uboChunks[fr.activeChunk];
+	const uint32_t slot = chunk.used++;
+	const VkDeviceSize byteOffset = VkDeviceSize(slot) * uboStride;
+	if (!chunk.buf.mapped)
+		return false;
+
+	std::memcpy(static_cast<uint8_t *>(chunk.buf.mapped) + byteOffset, &ubo, sizeof(VkMeshDrawUBO));
+	vmaFlushAllocation(ctx->Allocator(), chunk.buf.alloc, byteOffset, uboStride);
+
+	outUboSet        = chunk.uboSet;
+	outDynamicOffset = uint32_t(byteOffset);
+	return true;
+}
+
+VkDescriptorPool VkMeshRenderer::CreateTexDescriptorPool(uint32_t maxSets) const
+{
+	VkDescriptorPoolSize ps{};
+	ps.type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	ps.descriptorCount = maxSets;
+
+	VkDescriptorPoolCreateInfo pci{};
+	pci.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	pci.maxSets       = maxSets;
+	pci.poolSizeCount = 1;
+	pci.pPoolSizes    = &ps;
+
+	VkDescriptorPool pool = VK_NULL_HANDLE;
+	if (vkCreateDescriptorPool(ctx->Device(), &pci, nullptr, &pool) != VK_SUCCESS)
+		return VK_NULL_HANDLE;
+	return pool;
+}
+
+VkDescriptorSet VkMeshRenderer::GetOrCreateTexDescriptorSet(uint32_t frameIdx, VkImageView view, bool wrap)
+{
+	VkImageView resolved = view;
+	if (resolved == VK_NULL_HANDLE && client && client->GetPadPipeline())
+		resolved = client->GetPadPipeline()->BlackView();
+	if (resolved == VK_NULL_HANDLE)
+		return VK_NULL_HANDLE;
+
+	FrameResources &fr = frames[frameIdx];
+	const TexKey key{ uint64_t(resolved), wrap };
+	const auto it = fr.texCache.find(key);
+	if (it != fr.texCache.end())
+		return it->second;
+
+	VkDescriptorSet ds = VK_NULL_HANDLE;
+	while (ds == VK_NULL_HANDLE) {
+		if (fr.activeTexPool >= fr.texPools.size()) {
+			VkDescriptorPool np = CreateTexDescriptorPool(kTexSetsPerPool);
+			if (np == VK_NULL_HANDLE) {
+				VkLogErr("VkMeshRenderer: failed to create texture descriptor pool");
+				return VK_NULL_HANDLE;
+			}
+			fr.texPools.push_back(np);
+		}
+
+		VkDescriptorSetAllocateInfo ai{};
+		ai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		ai.descriptorPool     = fr.texPools[fr.activeTexPool];
+		ai.descriptorSetCount = 1;
+		ai.pSetLayouts        = &texSetLayout;
+
+		const VkResult vr = vkAllocateDescriptorSets(ctx->Device(), &ai, &ds);
+		if (vr == VK_SUCCESS)
+			break;
+		if (vr == VK_ERROR_OUT_OF_POOL_MEMORY || vr == VK_ERROR_FRAGMENTED_POOL) {
+			++fr.activeTexPool;
+			continue;
+		}
+		VkLogErr("VkMeshRenderer: vkAllocateDescriptorSets(tex) failed (%d)", (int)vr);
+		return VK_NULL_HANDLE;
+	}
+
+	VkDescriptorImageInfo ii{};
+	ii.sampler     = wrap ? samplerWrap : samplerClamp;
+	ii.imageView   = resolved;
+	ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	VkWriteDescriptorSet wds{};
+	wds.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	wds.dstSet          = ds;
+	wds.dstBinding      = 0;
+	wds.descriptorCount = 1;
+	wds.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	wds.pImageInfo      = &ii;
+	vkUpdateDescriptorSets(ctx->Device(), 1, &wds, 0, nullptr);
+
+	fr.texCache.emplace(key, ds);
+	return ds;
+}
+
+VkPipeline VkMeshRenderer::PipelineForPass(VkMeshPass pass) const
+{
+	switch (pass) {
+	case VkMeshPass::Opaque:      return pipeOpaque;
+	case VkMeshPass::Translucent: return pipeTranslucent;
+	case VkMeshPass::Additive:    return pipeAdditive;
+	case VkMeshPass::HudOverlay:  return pipeHud;
+	default:                      return pipeOpaque;
+	}
+}
+
+bool VkMeshRenderer::DrawMeshGroup(
+	VkCommandBuffer cmd,
+	uint32_t frameIdx,
+	VkMeshPass pass,
+	const VkMeshDrawUBO &ubo,
+	VkImageView texView,
+	bool useWrapSampler,
+	const VkMesh &mesh,
+	DWORD grpIdx)
+{
+	const VkPipeline pipe = PipelineForPass(pass);
+	if (cmd == VK_NULL_HANDLE || pipe == VK_NULL_HANDLE || frameIdx >= VkSwapchain::kMaxFramesInFlight)
+		return false;
+
+	VkDescriptorSet uboSet = VK_NULL_HANDLE;
+	uint32_t dynOffset = 0;
+	if (!AllocateUboSlot(frameIdx, ubo, uboSet, dynOffset))
+		return false;
+
+	VkDescriptorSet texSet = GetOrCreateTexDescriptorSet(frameIdx, texView, useWrapSampler);
+	if (texSet == VK_NULL_HANDLE)
+		return false;
+
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, meshPipeLayout, 0, 1, &uboSet, 1, &dynOffset);
+	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, meshPipeLayout, 1, 1, &texSet, 0, nullptr);
+	return mesh.BindAndDrawGroup(cmd, grpIdx, frameIdx);
+}
+
+bool VkMeshRenderer::DrawBillboard(
+	VkCommandBuffer cmd,
+	uint32_t frameIdx,
+	VkImageView texView,
+	const oapi::FMATRIX4 &mWVP,
+	const oapi::FVECTOR4 &colorMix,
+	const VkGpuBuffer &vb,
+	const VkGpuBuffer &ib,
+	uint32_t idxCount)
+{
+	if (cmd == VK_NULL_HANDLE || pipeBillboard == VK_NULL_HANDLE ||
+	    vb.buffer == VK_NULL_HANDLE || ib.buffer == VK_NULL_HANDLE || idxCount == 0 ||
+	    frameIdx >= VkSwapchain::kMaxFramesInFlight)
+	{
+		return false;
+	}
+
+	VkDescriptorSet texSet = GetOrCreateTexDescriptorSet(frameIdx, texView, false);
+	if (texSet == VK_NULL_HANDLE)
+		return false;
+
+	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeBillboard);
+	vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, billboardPipeLayout, 0, 1, &texSet, 0, nullptr);
+
+	BillboardPC pc{};
+	pc.mWVP   = mWVP;
+	pc.vColor = colorMix;
+	vkCmdPushConstants(
+		cmd,
+		billboardPipeLayout,
+		VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+		0,
+		sizeof(BillboardPC),
+		&pc);
+
+	const VkDeviceSize offset = 0;
+	vkCmdBindVertexBuffers(cmd, 0, 1, &vb.buffer, &offset);
+	vkCmdBindIndexBuffer(cmd, ib.buffer, 0, VK_INDEX_TYPE_UINT16);
+	vkCmdDrawIndexed(cmd, idxCount, 1, 0, 0, 0);
+	return true;
+}

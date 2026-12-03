@@ -6,6 +6,8 @@
 // ==============================================================
 
 #include "VkVObject.h"
+#include "VkVStar.h"
+#include "VkVVessel.h"
 #include "VkScene.h"
 #include "VkLog.h"
 #include <algorithm>
@@ -17,17 +19,29 @@ oapi::VulkanClient *VkVObject::gc = nullptr;
 void VkVObject::GlobalInit(oapi::VulkanClient *gclient)
 {
 	gc = gclient;
+	VkVStar::GlobalInit(gc);
+	VkVVessel::GlobalInit(gc);
 }
 
 void VkVObject::GlobalExit()
 {
+	VkVStar::GlobalExit(gc);
+	VkVVessel::GlobalExit(gc);
 	gc = nullptr;
 }
 
 VkVObject *VkVObject::Create(OBJHANDLE _hObj, const VkScene *scene)
 {
-	// Units 2.4+ specialize OBJTP_STAR -> VkVStar and OBJTP_VESSEL -> VkVVessel;
-	// planets/bases use VkVObject placeholders until Phase 3 adds VkVPlanet / VkVBase.
+	if (_hObj) {
+		switch (oapiGetObjectType(_hObj)) {
+		case OBJTP_VESSEL:
+			return new VkVVessel(_hObj, scene);
+		case OBJTP_STAR:
+			return new VkVStar(_hObj, scene);
+		default:
+			break;
+		}
+	}
 	return new VkVObject(_hObj, scene);
 }
 

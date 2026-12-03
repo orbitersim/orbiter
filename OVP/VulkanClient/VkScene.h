@@ -20,6 +20,7 @@ class VulkanClient;
 }
 class VkSwapchain;
 class VkCelSphere;
+class VkMeshRenderer;
 
 #define RENDERPASS_UNKNOWN      0x0000
 #define RENDERPASS_MAINSCENE    0x0001
@@ -111,7 +112,9 @@ public:
 	void RenderMainScene(VkSwapchain &swapchain);
 	void RenderOverlay();
 
+	oapi::VulkanClient *GetClient() const { return gc; }
 	VkCelSphere *GetCelSphere() const { return celSphere.get(); }
+	VkMeshRenderer *GetMeshRenderer() const { return meshRenderer.get(); }
 
 	void NewVessel(OBJHANDLE hVessel);
 	void DeleteVessel(OBJHANDLE hVessel);
@@ -203,6 +206,7 @@ private:
 	double bglvl = 0.0;
 	DWORD bg_rgba = 0xFF000000;
 	std::unique_ptr<VkCelSphere> celSphere;
+	std::unique_ptr<VkMeshRenderer> meshRenderer;
 };
 
 #endif // !__VKCLIENT_VKSCENE_H

@@ -10,6 +10,7 @@
 
 #include "VkAABBUtil.h"
 #include "VkMath.h"
+#include <cstdint>
 #include <string>
 
 namespace oapi {
@@ -69,6 +70,7 @@ public:
 	virtual void CheckResolution() {}
 	virtual void UpdateAnimations(bool bMainScene = true) { (void)bMainScene; }
 
+	virtual void PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool internalPass) { (void)cmd; (void)frameIdx; (void)internalPass; }
 	virtual bool Render(VkCommandBuffer cmd) { (void)cmd; return false; }
 	virtual bool RenderVC(VkCommandBuffer cmd) { (void)cmd; return false; }
 	virtual void RenderBeacons(VkCommandBuffer cmd) { (void)cmd; }
