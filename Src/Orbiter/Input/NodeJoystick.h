@@ -26,7 +26,7 @@ public:
     void InitFromJoystick(Joystick *, int id);
     Pin *PinFromAxis(int axis);
     Pin *PinFromHat(int hat);
-    Pin *PinFromButton(int hat);
+    Pin *PinFromButton(int btn);
 
     DECLARE_NODE_TRAITS(NodeJoystick)
 

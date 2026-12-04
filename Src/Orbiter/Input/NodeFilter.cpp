@@ -45,31 +45,33 @@ void NodeFilter::ToJSON(crude_json::value &out)
     Node::ToJSON(out);
 
     // Save the dynamic pins
-    crude_json::value dynInputs;
-    for(auto &input: inputs) {
-        if(input.name != "enable") {
-            crude_json::value entry;
-            entry["name"] = input.name;
-            entry["displayname"] = input.displayname;
-            entry["type"] = std::to_string((int)input.ptype);
+    if(inputs.size() > 1) { // There is always the "enable" pin
+        crude_json::value dynInputs;
+        for(auto &input: inputs) {
+            if(input.name != "enable") {
+                crude_json::value entry;
+                entry["name"] = input.name;
+                entry["displayname"] = input.displayname;
+                entry["type"] = std::to_string((int)input.ptype);
 
-            dynInputs.push_back(entry);
+                dynInputs.push_back(entry);
+            }
         }
+        out["dynin"] = dynInputs;
     }
-    out["dynin"] = dynInputs;
 
+    if(outputs.size() > 0) {
+        crude_json::value dynOutputs;
+        for(auto &output: outputs) {
+            crude_json::value entry;
+            entry["name"] = output.name;
+            entry["displayname"] = output.displayname;
+            entry["type"] = std::to_string((int)output.ptype);
 
-    crude_json::value dynOutputs;
-
-    for(auto &output: outputs) {
-        crude_json::value entry;
-        entry["name"] = output.name;
-        entry["displayname"] = output.displayname;
-        entry["type"] = std::to_string((int)output.ptype);
-
-        dynOutputs.push_back(entry);
+            dynOutputs.push_back(entry);
+        }
+        out["dynout"] = dynOutputs;
     }
-    out["dynout"] = dynOutputs;
 
 }
 

@@ -13,7 +13,7 @@ void NodeCamera::RegisterPins()
 {
     RegisterPinWithDefault("Select", select, true);
     RegisterPin("Hat", hat);
-    RegisterPin("Reset", reset);
+    RegisterPin("Reset cockpit view", reset);
     RegisterPin("RotX", rotX);
     RegisterPin("RotY", rotY);
     RegisterPin("Toggle internal/external", toggleView);

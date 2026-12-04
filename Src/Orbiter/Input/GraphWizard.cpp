@@ -844,10 +844,7 @@ std::optional<HatAssignment> HatDetector::Update() {
     return std::nullopt;
 }
 
-bool AssignButton(
-    const char *str_id,
-    std::optional<ButtonAssignment> &assignment,
-    ButtonDetector &detector)
+bool AssignButton(const char *str_id, std::optional<ButtonAssignment> &assignment, ButtonDetector &detector)
 {
     static ImGuiID activeId;
 
@@ -867,7 +864,8 @@ bool AssignButton(
             changed = true;
         }
     } else if(assignment) {
-        ImGui::TextUnformatted(std::to_string(assignment->button).c_str());
+        Pin *pin = assignment->jsnode->PinFromButton(assignment->button);
+        ImGui::TextUnformatted(pin->displayname.c_str());
 
         float buttonWidth = ImGui::GetFrameHeight();
         float rightEdge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
@@ -1097,7 +1095,7 @@ void ControllerGraph::DrawWizardActions()
 
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
 
-    if (ImGui::BeginTable("ActionsTable", 5,
+    if (ImGui::BeginTable("ActionsTable", 6,
         ImGuiTableFlags_Resizable |
         ImGuiTableFlags_RowBg |
         ImGuiTableFlags_BordersOuter |
@@ -1107,6 +1105,7 @@ void ControllerGraph::DrawWizardActions()
         ImGui::TableSetupColumn("Action group", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed);
         ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
 
         ImGui::TableHeadersRow();
@@ -1297,11 +1296,20 @@ void ControllerGraph::DrawWizardActions()
 
             AssignButton("##Button", binding.button, btnDetector);
 
+            ImGui::TableSetColumnIndex(4);
+
+            if (binding.button)
+                ImGui::TextUnformatted(binding.button->jsnode->name.c_str());
+            else
+                ImGui::TextUnformatted("-");
+
+
+
             // -------------------------------------------------
             // Remove row
             // -------------------------------------------------
 
-            ImGui::TableSetColumnIndex(4);
+            ImGui::TableSetColumnIndex(5);
 
             if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
                 remove = true;
