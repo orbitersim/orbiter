@@ -2,7 +2,7 @@
 
 #include "Node.h"
 
-DECLARE_NODE_SINGLETON(NodeRCSMode)
+DECLARE_ACTION_NODE(NodeRCSMode)
 
 class NodeRCSMode : public Node
 {

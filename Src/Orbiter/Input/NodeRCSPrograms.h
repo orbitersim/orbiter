@@ -2,7 +2,7 @@
 
 #include "Node.h"
 
-DECLARE_NODE_SINGLETON(NodeRCSPrograms)
+DECLARE_ACTION_NODE(NodeRCSPrograms)
 
 class NodeRCSPrograms : public Node
 {

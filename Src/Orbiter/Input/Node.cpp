@@ -73,6 +73,15 @@ Pin *Node::GetInputPinFromName(const char *iname)
     return NULL;
 }
 
+Pin *Node::GetOutputPinFromName(const char *iname)
+{
+    for(auto &pin: outputs) {
+        if(pin.name == iname)
+            return &pin;
+    }
+    return NULL;
+}
+
 void Node::ComputeLayout() {
     // If there are both "New" input and output pins,
     // we want them to be aligned at the bottom of the node
@@ -241,6 +250,7 @@ void Node::ToJSON(crude_json::value &out)
 
 void Node::InitFromJSON(const crude_json::value &json)
 {
+    assert(!initialized);
     jsonTemplate = &json;
 
     id = std::stoi(json["id"].get<std::string>());
@@ -254,6 +264,7 @@ void Node::InitFromJSON(const crude_json::value &json)
 
 void Node::InitDefault(int i)
 {
+    assert(!initialized);
     id = i;
     pinidgen = (id << 16) + 1;
     RegisterPins();

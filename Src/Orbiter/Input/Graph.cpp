@@ -70,7 +70,7 @@ ControllerGraph::~ControllerGraph()
 
 void ControllerGraph::UpdatePinMapping(Node *node)
 {
-     for(Pin &pin: node->inputs) {
+    for(Pin &pin: node->inputs) {
         pins[pin.id.AsPointer()] = &pin;
     }
     for(Pin &pin: node->outputs) {
@@ -89,6 +89,9 @@ void ControllerGraph::UpdatePinMapping(Node *node)
 void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
     assert(node->initialized);
     UpdatePinMapping(node.get());
+    for(auto &i: node->inputs) {
+        wcfg.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name});
+    }
     nodes.emplace_back(std::move(node));
     dirty = true;
 }
@@ -245,7 +248,7 @@ void ControllerGraph::DrawEditor()
 	ImGui::SetNextItemWidth(160.0f);
 	if(ImGui::BeginAnimatedCombo("##actions", ICON_FA_SLIDERS" Actions", ImGuiComboFlags_HeightLargest)) {
         for(auto &n: nodes) {
-            if(n->IsSingleton()) {
+            if(n->IsAction()) {
                 if(ImGui::Checkbox(n->name.c_str(), &n->enabled)) {
                     // Don't take into account for free room checks
                     if(!n->enabled) n->placed = false;
@@ -449,7 +452,7 @@ void ControllerGraph::DrawEditor()
 
         for(auto &ni: nodeFactory.types) {
             const std::string &name = ni.first;
-            if(!ni.second.isSingleton && name != "NodeJoystick") { // FIXME: don't hardcode NodeJoystick here
+            if(!ni.second.isAction && name != NodeTraits<NodeJoystick>::TypeName) {
                 if(ImGui::MenuItem(name.c_str())) {
                     node = ni.second.maker();
                     node->InitDefault(nodeidgen++);
@@ -605,7 +608,7 @@ void ControllerGraph::DetachJoystick(Joystick *js)
     }
 }
 
-bool ControllerGraph::HasNodeOfType(const std::string &type) {
+bool ControllerGraph::HasActionNode(const std::string &type) {
     for(auto &n: nodes) {
         if(type == n->GetTypeName()) {
             return true;
@@ -614,7 +617,7 @@ bool ControllerGraph::HasNodeOfType(const std::string &type) {
     return false;
 }
 
-Node *ControllerGraph::GetNodeOfType(const std::string &type)
+Node *ControllerGraph::GetActionNode(const std::string &type)
 {
     for(auto &n: nodes) {
         if(type == n->GetTypeName()) {
@@ -634,11 +637,11 @@ Node *ControllerGraph::GetNodeFromId(int id)
     return NULL;
 }
 
-void ControllerGraph::CreateSingletonNodes()
+void ControllerGraph::CreateActionNodes()
 {
     for(auto &nodeinfo: nodeFactory.types) {
         NodeFactory::NodeInfo ni = nodeinfo.second;
-        if(ni.isSingleton && ! HasNodeOfType(nodeinfo.first)) {
+        if(ni.isAction && ! HasActionNode(nodeinfo.first)) {
             Node *node = ni.maker();
             node->InitDefault(nodeidgen++);
             node->enabled = false;
@@ -733,7 +736,7 @@ bool ControllerGraph::Load(const char *path)
             wcfg.FromJSON(json["wizard"], [this](int id) { return GetNodeFromId(id); });
         }
 
-        CreateSingletonNodes();
+        CreateActionNodes();
 
         TopologicalSort();
 
@@ -744,7 +747,7 @@ bool ControllerGraph::Load(const char *path)
         ed::NavigateToContent();
         return true;
     } else {
-        CreateSingletonNodes();
+        CreateActionNodes();
         TopologicalSort();
         return false;
     }

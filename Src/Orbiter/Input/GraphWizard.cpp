@@ -6,6 +6,9 @@
 #include "Joystick.h"
 #include "TimeData.h"
 #include "NodeLegacyControls.h"
+#include "NodeModSelector.h"
+#include "NodeFilter.h"
+#include "IconsFontAwesome6.h"
 
 #include <chrono>
 #include <cmath>
@@ -354,12 +357,6 @@ static void DrawStarfield(ImVec2 size, float yaw, float pitch)
 
     ImGui::Dummy(size);
 }
-#define STATE_PITCH 0
-#define STATE_BANK 1
-#define STATE_YAW 2
-#define STATE_MAINENGINE 3
-#define STATE_CAMERA 4
-#define STATE_ALT 5
 
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
@@ -451,6 +448,49 @@ void WizardConfig::ToJSON(crude_json::value &out) {
         modkey->ToJSON(tmp);
         out["modkey"] = tmp;
     }
+
+
+    auto serializeModifier = [](ModifierBinding &modifier) {
+        crude_json::value tmp;
+
+        tmp["color"] = crude_json::array({
+            modifier.color.x,
+            modifier.color.y,
+            modifier.color.z,
+            modifier.color.w
+        });
+
+        if (modifier.button) {
+            crude_json::value button;
+            modifier.button->ToJSON(button);
+            tmp["button"] = button;
+        }
+
+        return tmp;
+    };
+
+    out["mod1"] = serializeModifier(mod1);
+    out["mod2"] = serializeModifier(mod2);
+
+    crude_json::value actionsArray = crude_json::array();
+
+    for (auto &action : actions) {
+        crude_json::value tmp;
+
+        tmp["nodeType"] = action.nodeType;
+        tmp["pinName"] = action.pinName;
+        tmp["modifier"] = std::to_string(action.modifier);
+
+        if (action.button) {
+            crude_json::value button;
+            action.button->ToJSON(button);
+            tmp["button"] = button;
+        }
+
+        actionsArray.push_back(tmp);
+    }
+
+    out["actions"] = actionsArray;
 }
 
 bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
@@ -485,9 +525,61 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
             modkey = tmp;
     }
 
+    actions.clear();
+
+    if (in.contains("actions") && in["actions"].is_array()) {
+        for (auto &entry : in["actions"].get<crude_json::array>()) {
+            ActionBinding action;
+
+            action.nodeType = entry["nodeType"].get<std::string>();
+            action.pinName = entry["pinName"].get<std::string>();
+            action.modifier = std::stoi(entry["modifier"].get<std::string>());
+
+            if (entry.contains("button")) {
+                ButtonAssignment tmp;
+                if (tmp.FromJSON(entry["button"], nodeFromId))
+                    action.button = tmp;
+            }
+
+            actions.push_back(std::move(action));
+        }
+    }
+
+    auto deserializeModifier = [&](const char *name, ModifierBinding &modifier) {
+        if (!in.contains(name))
+            return;
+
+        auto &entry = in[name];
+
+        if (entry.contains("color")) {
+            auto &color = entry["color"];
+
+            if (color.is_array()) {
+                modifier.color = ImVec4(
+                    color[0].get<crude_json::number>(),
+                    color[1].get<crude_json::number>(),
+                    color[2].get<crude_json::number>(),
+                    color[3].get<crude_json::number>()
+                );
+            }
+        }
+
+        modifier.button.reset();
+
+        if (entry.contains("button")) {
+            ButtonAssignment tmp;
+            if (tmp.FromJSON(entry["button"], nodeFromId))
+                modifier.button = tmp;
+        }
+    };
+
+    deserializeModifier("mod1", mod1);
+    deserializeModifier("mod2", mod2);
+
     return true;
 }
 
+// TODO: merge with the one in NodeJoystick
 static float TransformAxisValue(AxisAssignment *ctx, float f)
 {
     float deadzone = ctx->deadzone;
@@ -752,10 +844,494 @@ std::optional<HatAssignment> HatDetector::Update() {
     return std::nullopt;
 }
 
+bool AssignButton(
+    const char *str_id,
+    std::optional<ButtonAssignment> &assignment,
+    ButtonDetector &detector)
+{
+    static ImGuiID activeId;
+
+    ImGuiID id = ImGui::GetID(str_id);
+    bool changed = false;
+
+    ImGui::PushID(str_id);
+
+    if(activeId == id) {
+        ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-FLT_MIN,0.0f), "Press a button...");
+
+        if(ImGui::IsKeyPressed(ImGuiKey_Escape))
+            activeId = 0;
+        else if(auto detected = detector.Update()) {
+            assignment = *detected;
+            activeId = 0;
+            changed = true;
+        }
+    } else if(assignment) {
+        ImGui::TextUnformatted(std::to_string(assignment->button).c_str());
+
+        float buttonWidth = ImGui::GetFrameHeight();
+        float rightEdge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(rightEdge - buttonWidth);
+
+        ImGui::PushStyleColor(ImGuiCol_Button,        ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive,  ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+        if(ImGui::SmallButton(ICON_FA_TRASH_CAN)) {
+            assignment.reset();
+            changed = true;
+        }
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
+        if(ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Clear assignment");
+        }
+    } else {
+        if(ImGui::Button("Assign...", ImVec2(-FLT_MIN,0.0f))) {
+            detector.Reset();
+            activeId = id;
+        }
+    }
+
+    ImGui::PopID();
+
+    return changed;
+}
+static bool TableCombo(const char* id, const char* preview)
+{
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    return ImGui::BeginCombo(id, preview, ImGuiComboFlags_NoArrowButton);
+}
+
+static float drawStripedBox(
+    ImDrawList* dl,
+    ImVec2 p,
+    float height,
+    const char* label,
+    const ImVec4& mod1Color,
+    const ImVec4& mod2Color)
+{
+    const ImVec2 textSize = ImGui::CalcTextSize(label);
+    const float padding = ImGui::GetStyle().FramePadding.x;
+    const float width = textSize.x + padding * 2.0f;
+
+    // Clip a polygon against x - y >= boundary or x - y <= boundary.
+    auto clipPolygon = [p](std::vector<ImVec2> poly,
+                          float boundary,
+                          bool keepGreater)
+    {
+        std::vector<ImVec2> result;
+
+        if (poly.empty())
+            return result;
+
+        auto distance = [boundary, keepGreater, p](ImVec2 v) {
+            float d = (v.x - p.x) + (v.y - p.y) - boundary;
+            return keepGreater ? d : -d;
+        };
+
+        ImVec2 a = poly.back();
+        float da = distance(a);
+
+        for (const ImVec2& b : poly) {
+            float db = distance(b);
+
+            if ((da >= 0.0f) != (db >= 0.0f)) {
+                float t = da / (da - db);
+
+                result.emplace_back(
+                    a.x + (b.x - a.x) * t,
+                    a.y + (b.y - a.y) * t);
+            }
+
+            if (db >= 0.0f)
+                result.push_back(b);
+
+            a = b;
+            da = db;
+        }
+
+        return result;
+    };
+
+    // The rectangle's x-y range is [-height, width].
+    // Divide that range into three equal diagonal bands.
+    const float minValue = 0.0f;
+    const float maxValue = width + height;
+    const float bandWidth = (maxValue - minValue) / 3.0f;
+
+    const float rounding = std::min(ImGui::GetStyle().FrameRounding, height * 0.5f);
+
+    std::vector<ImVec2> rect;
+
+    auto addArc = [&](ImVec2 center, float a0, float a1) {
+        constexpr int segments = 6;
+
+        for (int i = 0; i <= segments; ++i) {
+            float a = a0 + (a1 - a0) * (float)i / segments;
+
+            rect.emplace_back(
+                center.x + cosf(a) * rounding,
+                center.y + sinf(a) * rounding);
+        }
+    };
+
+    const float pi = PI;
+
+    addArc(ImVec2(p.x + width - rounding, p.y + rounding), -pi * 0.5f, 0.0f);
+    addArc(ImVec2(p.x + width - rounding, p.y + height - rounding), 0.0f, pi * 0.5f);
+    addArc(ImVec2(p.x + rounding, p.y + height - rounding), pi * 0.5f, pi);
+    addArc(ImVec2(p.x + rounding, p.y + rounding), pi, pi * 1.5f);
+
+    auto drawBand = [&](int index, ImU32 color) {
+        float lo = minValue + bandWidth * index;
+        float hi = lo + bandWidth;
+
+        auto poly = clipPolygon(rect, lo, true);
+        poly = clipPolygon(poly, hi, false);
+
+        if (poly.size() >= 3)
+            dl->AddConvexPolyFilled(poly.data(), static_cast<int>(poly.size()), color);
+    };
+
+    drawBand(0, ImGui::GetColorU32(mod1Color));
+    drawBand(2, ImGui::GetColorU32(mod2Color));
+
+    const ImVec2 textPos(p.x + (width - textSize.x) * 0.5f, p.y + (height - textSize.y) * 0.5f);
+    dl->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), label);
+
+    return width;
+}
+
+void ControllerGraph::DrawWizardActions()
+{
+    // ---------------------------------------------------------
+    // Modifiers
+    // ---------------------------------------------------------
+
+    ImGui::SeparatorText("Modifiers");
+
+    if (ImGui::BeginTable("ModifiersTable", 3,
+        ImGuiTableFlags_Resizable |
+        ImGuiTableFlags_RowBg |
+        ImGuiTableFlags_BordersOuter |
+        ImGuiTableFlags_BordersV |
+        ImGuiTableFlags_NoBordersInBody))
+    {
+        ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 100.0f);
+        ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 100.0f);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthStretch);
+
+        ImGui::TableHeadersRow();
+
+        int id = 0;
+
+        for (auto* mod : { &wcfg.mod1, &wcfg.mod2 })
+        {
+            ImGui::PushID(id);
+
+            ImGui::TableNextRow();
+
+            // Modifier color box
+            ImGui::TableSetColumnIndex(0);
+
+            const char* label = (id == 0) ? "Mod1" : "Mod2";
+
+            constexpr float paddingX = 8.0f;
+            constexpr float paddingY = 4.0f;
+
+            ImVec2 textSize = ImGui::CalcTextSize(label);
+
+            ImVec2 buttonSize(textSize.x + paddingX * 2.0f, textSize.y + paddingY * 2.0f);
+
+            ImGui::ColorButton("##Color", mod->color,
+                ImGuiColorEditFlags_NoTooltip |
+                ImGuiColorEditFlags_NoBorder,
+                buttonSize);
+
+            if (ImGui::IsItemClicked())
+                ImGui::OpenPopup("ColorPicker");
+
+            if (ImGui::BeginPopup("ColorPicker")) {
+                ImGui::ColorPicker3("##Picker", (float*)&mod->color);
+                ImGui::EndPopup();
+            }
+
+            ImVec2 min = ImGui::GetItemRectMin();
+            ImVec2 max = ImGui::GetItemRectMax();
+
+            ImVec2 textPos(
+                min.x + (max.x - min.x - textSize.x) * 0.5f,
+                min.y + (max.y - min.y - textSize.y) * 0.5f
+            );
+
+            ImGui::GetWindowDrawList()->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), label);
+
+            // Physical button assignment
+            ImGui::TableSetColumnIndex(1);
+
+            AssignButton("##assign", mod->button, btnDetector);
+
+            // Controller name
+            ImGui::TableSetColumnIndex(2);
+
+            if (mod->button)
+                ImGui::TextUnformatted(mod->button->jsnode->name.c_str());
+            else
+                ImGui::TextUnformatted("-");
+
+            ImGui::PopID();
+            ++id;
+        }
+
+        ImGui::EndTable();
+    }
+
+    // ---------------------------------------------------------
+    // Actions
+    // ---------------------------------------------------------
+
+    ImGui::SeparatorText("Actions mapping");
+
+    ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
+
+    if (ImGui::BeginTable("ActionsTable", 5,
+        ImGuiTableFlags_Resizable |
+        ImGuiTableFlags_RowBg |
+        ImGuiTableFlags_BordersOuter |
+        ImGuiTableFlags_BordersV))
+    {
+        ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Action group", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
+
+        ImGui::TableHeadersRow();
+
+        for (size_t i = 0; i < wcfg.actions.size(); ) {
+            auto &binding = wcfg.actions[i];
+            bool remove = false;
+
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::TableNextRow();
+
+            // -------------------------------------------------
+            // Modifier
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(0);
+
+            auto drawBox = [](ImDrawList* dl, ImVec2 p, float height,
+                              const ImVec4& color, const char* text) {
+                constexpr float paddingX = 5.0f;
+
+                ImVec2 textSize = ImGui::CalcTextSize(text);
+                float width = textSize.x + paddingX * 2.0f;
+
+                ImVec2 max(p.x + width, p.y + height);
+
+                float rounding = ImGui::GetStyle().FrameRounding;
+
+                dl->AddRectFilled(p, max, ImGui::GetColorU32(color), rounding);
+
+                ImVec2 textPos(p.x + (width - textSize.x) * 0.5f, p.y + (height - textSize.y) * 0.5f);
+
+                dl->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), text);
+
+                return width;
+            };
+
+            auto drawModifier = [&](int value, ImVec2 min, ImVec2 max) {
+                constexpr float paddingX = 5.0f;
+
+                float size = ImGui::GetTextLineHeight();
+                float gap = 4.0f;
+                float plusWidth = ImGui::CalcTextSize("+").x;
+
+                float noneWidth = ImGui::CalcTextSize("None").x + paddingX * 2.0f;
+                float mod1Width = ImGui::CalcTextSize("Mod1").x + paddingX * 2.0f;
+                float mod2Width = ImGui::CalcTextSize("Mod2").x + paddingX * 2.0f;
+                float anyWidth = ImGui::CalcTextSize("Any").x + paddingX * 2.0f;
+
+                float width = 0.0f;
+
+                switch (value) {
+                case 0:
+                    width = noneWidth;
+                    break;
+                case 1:
+                    width = mod1Width;
+                    break;
+                case 2:
+                    width = mod2Width;
+                    break;
+                case 3:
+                    width = mod1Width + mod2Width + plusWidth + gap * 2.0f;
+                    break;
+                case 4:
+                    width = anyWidth;
+                    break;
+                }
+
+                float x = min.x + (max.x - min.x - width) * 0.5f;
+                float y = min.y + (max.y - min.y - size) * 0.5f;
+
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+
+                if (value == 0) {
+                    drawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
+                }
+
+                if (value == 1 || value == 3) {
+                    float w = drawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
+                    x += w;
+                }
+
+                if (value == 3) {
+                    dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
+
+                    x += gap + plusWidth + gap;
+                }
+
+                if (value == 2 || value == 3) {
+                    drawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
+                }
+                if (value == 4) {
+                    drawStripedBox(dl, ImVec2(x, y), size, "Any", wcfg.mod1.color, wcfg.mod2.color);
+                }
+            };
+
+            if (TableCombo("##Modifier", " ")) {
+                for (int j = 0; j < 5; ++j) {
+                    ImGui::PushID(j);
+
+                    if (ImGui::Selectable("##Modifier", binding.modifier == j, 0,
+                                          ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
+                        binding.modifier = j;
+                    }
+
+                    drawModifier(j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+                    if (binding.modifier == j)
+                        ImGui::SetItemDefaultFocus();
+
+                    ImGui::PopID();
+                }
+
+                ImGui::EndCombo();
+            }
+
+            drawModifier(binding.modifier, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+            // -------------------------------------------------
+            // Action group
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(1);
+
+            const auto nodeName = [this](const std::string& type) {
+                return GetActionNode(type)->name.c_str();
+            };
+
+            const char* groupPreview = binding.nodeType.empty() ? "Select group" : nodeName(binding.nodeType);
+
+            if (TableCombo("##Group", groupPreview)) {
+                for (auto &[group, actions] : wcfg.actionsMap) {
+                    if (ImGui::Selectable(nodeName(group), binding.nodeType == group)) {
+                        binding.nodeType = group;
+                        binding.pinName.clear();
+                    }
+                }
+
+                ImGui::EndCombo();
+            }
+
+            // -------------------------------------------------
+            // Action
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(2);
+
+            auto groupIt = wcfg.actionsMap.find(binding.nodeType);
+
+            if (groupIt != wcfg.actionsMap.end()) {
+                auto& groupActions = groupIt->second;
+
+                const auto pinDisplayName = [&](const std::string &internalName) {
+                   for (auto &action : groupActions) {
+                       if(action.internalname == internalName)
+                           return action.displayname.c_str();
+                   }
+                   return internalName.c_str();
+                };
+
+
+                const char* actionPreview = binding.pinName.empty() ? "Select action" : pinDisplayName(binding.pinName);
+
+                if (TableCombo("##Action", actionPreview)) {
+                    for (auto &action : groupActions) {
+                        if (ImGui::Selectable(action.displayname.c_str(), binding.pinName == action.internalname)) {
+                            binding.pinName = action.internalname;
+                        }
+                    }
+
+                    ImGui::EndCombo();
+                }
+            } else {
+                ImGui::BeginDisabled();
+
+                if (TableCombo("##Action", "Select action"))
+                    ImGui::EndCombo();
+
+                ImGui::EndDisabled();
+            }
+
+            // -------------------------------------------------
+            // Button assignment
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(3);
+
+            AssignButton("##Button", binding.button, btnDetector);
+
+            // -------------------------------------------------
+            // Remove row
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(4);
+
+            if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
+                remove = true;
+
+            ImGui::PopID();
+
+            if (remove)
+                wcfg.actions.erase(wcfg.actions.begin() + i);
+            else
+                ++i;
+        }
+
+        // -----------------------------------------------------
+        // New entry
+        // -----------------------------------------------------
+
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("New mapping"))
+        wcfg.actions.emplace_back();
+
+
+    ImGui::PopStyleVar(1);
+}
+
 bool ControllerGraph::DrawWizard()
 {
-    static int state = 0;
-
     auto configureAxis = [this](ImVec2 size, const char *title, const char *axisDetectText, std::optional<AxisAssignment> &aa, int axis) {
         const ImGuiStyle& style = ImGui::GetStyle();
         float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
@@ -919,31 +1495,61 @@ bool ControllerGraph::DrawWizard()
         }
     };
 
-    switch(state) {
-        case STATE_PITCH:
-            configureAxis(ImVec2(600,300), "Pitch configuration", "Move your pitch control", wcfg.pitch, CONFIGURE_PITCH);
-            break;
-        case STATE_BANK:
-            configureAxis(ImVec2(600,300), "Bank configuration", "Move your bank control", wcfg.bank, CONFIGURE_BANK);
-            break;
-        case STATE_YAW:
-            configureAxis(ImVec2(600,300), "Yaw configuration", "Move your yaw control", wcfg.yaw, CONFIGURE_YAW);
-            break;
-        case STATE_MAINENGINE:
-            configureAxis(ImVec2(600,300), "Engine throttle", "Move your thrust control", wcfg.thrusters, CONFIGURE_ENGINE);
-            break;
-        case STATE_CAMERA:
-            configureCamera(ImVec2(600,300), "Camera configuration", "Touch the hat/dpad that controls the camera", wcfg.camera, wcfg.modkey);
-            break;
-        case STATE_ALT:
+
+    struct WizardTab
+    {
+        const char* name;
+        std::function<void(const ImVec2 &)> configure;
+    };
+
+    const WizardTab tabs[] =  {
         {
-            ImGui::TextUnformatted("Alt button config");
-            break;
+            "Pitch", [&](const ImVec2 &sz) { configureAxis(sz, "Pitch configuration", "Move your pitch control", wcfg.pitch, CONFIGURE_PITCH); }
+        },
+        {
+            "Bank", [&](const ImVec2 &sz) { configureAxis(sz, "Bank configuration", "Move your bank control", wcfg.bank, CONFIGURE_BANK); }
+        },
+        {
+            "Yaw", [&](const ImVec2 &sz) { configureAxis(sz, "Yaw configuration", "Move your yaw control", wcfg.yaw, CONFIGURE_YAW); }
+        },
+        {
+            "Engine", [&](const ImVec2 &sz) { configureAxis(sz, "Engine throttle", "Move your thrust control", wcfg.thrusters, CONFIGURE_ENGINE); }
+        },
+        {
+            "Camera", [&](const ImVec2 &sz) { configureCamera(sz, "Camera configuration", "Touch the hat/dpad that controls the camera", wcfg.camera, wcfg.modkey); }
+        },
+        {
+            "Actions", [&](const ImVec2 &) { DrawWizardActions(); }
         }
+    };
+
+    static int selectedTab = 0;
+    const int previousTab = selectedTab;
+    static bool selectFromButton = false;
+
+    if(ImGui::BeginTabBar("WizardTabs")) {
+        for(int i = 0; i < IM_ARRAYSIZE(tabs); ++i) {
+            // Programatically select the tab when changed via the Prev/Next buttons
+            const ImGuiTabItemFlags flags = (selectedTab == i && selectFromButton) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+
+            if(ImGui::BeginTabItem(tabs[i].name, nullptr, flags)) {
+                if(!selectFromButton)
+                    selectedTab = i;
+                tabs[i].configure(ImVec2(600,300));
+                ImGui::EndTabItem();
+            }
+        }
+
+        ImGui::EndTabBar();
     }
 
+    if(selectedTab != previousTab) {
+        axisDetector.Reset(nodes);
+        hatDetector.Reset(nodes);
+        btnDetector.Reset(nodes);
+    }
 
-    // Position navigation buttons at the bottom of the window
+    // Prev/Next buttons centerd at the bottom of the window
     const float buttonHeight = ImGui::GetFrameHeight();
     const float bottomMargin = ImGui::GetStyle().WindowPadding.y;
     float bottomY = ImGui::GetWindowHeight() - bottomMargin - buttonHeight;
@@ -967,9 +1573,11 @@ bool ControllerGraph::DrawWizard()
 
     ImGui::SetCursorPosX(startX);
 
-    ImGui::BeginDisabled(state == 0);
+    selectFromButton = false;
+    ImGui::BeginDisabled(selectedTab == 0);
     if(ImGui::Button(prev, btnSize)) {
-        state--;
+        selectFromButton = true;
+        selectedTab--;
         axisDetector.Reset(nodes);
         hatDetector.Reset(nodes);
         btnDetector.Reset(nodes);
@@ -978,9 +1586,10 @@ bool ControllerGraph::DrawWizard()
 
     ImGui::SameLine();
 
-    if(state != STATE_ALT) {
+    if(selectedTab != IM_ARRAYSIZE(tabs) - 1) {
         if(ImGui::Button(next, btnSize)) {
-            state++;
+            selectFromButton = true;
+            selectedTab++;
             axisDetector.Reset(nodes);
             hatDetector.Reset(nodes);
             btnDetector.Reset(nodes);
@@ -1036,7 +1645,7 @@ void ControllerGraph::CreateGraphFromWizard()
                     return false;
 
                 auto it = nodeFactory.types.find(node->GetTypeName());
-                return it == nodeFactory.types.end() || !it->second.isSingleton;
+                return it == nodeFactory.types.end() || !it->second.isAction;
             }),
         nodes.end()
     );
@@ -1049,8 +1658,7 @@ void ControllerGraph::CreateGraphFromWizard()
     // Recreate links
     links.clear();
 
-
-    Node *n = GetNodeOfType("NodeLegacyControls");
+    Node *n = GetActionNode(NodeTraits<NodeLegacyControls>::TypeName);
     assert(n);
     NodeLegacyControls *legacy = dynamic_cast<NodeLegacyControls *>(n);
     assert(legacy);
@@ -1106,6 +1714,120 @@ void ControllerGraph::CreateGraphFromWizard()
     linkJoyPin(wcfg.thrusters,  "MainEngine");
     linkCameraPin(wcfg.camera,  "CamPanel");
     linkAltmodePin(wcfg.modkey, "ModKey");
+
+    // Action groups
+
+    // Create a decoder for the selection by modifiers
+    Node *sel = nodeFactory.MakeNode<NodeModSelector>();
+    sel->InitDefault(nodeidgen++);
+    AddNode(std::unique_ptr<Node>(sel));
+
+    // Link it to the modifier buttons
+    if(wcfg.mod1.button) {
+        NodeJoystick *jsnode = wcfg.mod1.button->jsnode;
+        int btn = wcfg.mod1.button->button;
+        Pin *output = jsnode->PinFromButton(btn);
+        assert(output);
+
+        Pin *input = sel->GetInputPinFromName("A");
+        assert(input);
+        links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+    }
+    if(wcfg.mod2.button) {
+        NodeJoystick *jsnode = wcfg.mod2.button->jsnode;
+        int btn = wcfg.mod2.button->button;
+        Pin *output = jsnode->PinFromButton(btn);
+        assert(output);
+
+        Pin *input = sel->GetInputPinFromName("B");
+        assert(input);
+        links.push_back({ ed::LinkId(linkidgen++), input->id, output->id });
+    }
+
+    // Create filter nodes for each modifier arrangement
+    // Any bindings are linked directly from the controller to the action pin
+    Node *mod1filter = nodeFactory.MakeNode<NodeFilter>();
+    mod1filter->InitDefault(nodeidgen++);
+    AddNode(std::unique_ptr<Node>(mod1filter));
+    Node *mod2filter = nodeFactory.MakeNode<NodeFilter>();
+    mod2filter->InitDefault(nodeidgen++);
+    AddNode(std::unique_ptr<Node>(mod2filter));
+    Node *mod12filter = nodeFactory.MakeNode<NodeFilter>();
+    mod12filter->InitDefault(nodeidgen++);
+    AddNode(std::unique_ptr<Node>(mod12filter));
+    Node *nonefilter = nodeFactory.MakeNode<NodeFilter>();
+    nonefilter->InitDefault(nodeidgen++);
+    AddNode(std::unique_ptr<Node>(nonefilter));
+
+    // Link decoder to the filters
+    Pin *dst = nonefilter->GetInputPinFromName("enable");
+    Pin *src = sel->GetOutputPinFromName("O1");
+    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+
+    dst = mod1filter->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("O2");
+    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+
+    dst = mod2filter->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("O3");
+    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+
+    dst = mod12filter->GetInputPinFromName("enable");
+    src = sel->GetOutputPinFromName("O4");
+    links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+
+    auto GetFilteredPinSrc = [&](WizardConfig::ActionBinding &binding) -> Pin * {
+        NodeFilter *filter = NULL;
+        switch(binding.modifier) {
+            case 0: // None
+                filter = dynamic_cast<NodeFilter *>(nonefilter);
+                break;
+            case 1: // mod1
+                filter = dynamic_cast<NodeFilter *>(mod1filter);
+                break;
+            case 2: // mod2
+                filter = dynamic_cast<NodeFilter *>(mod2filter);
+                break;
+            case 3: // mod1 + mod2
+                filter = dynamic_cast<NodeFilter *>(mod12filter);
+                break;
+            default: // any
+                assert(false);
+                break;
+        }
+        Pin *in = filter->CreateNewInput(Pin::type::Button);
+        UpdatePinMapping(filter);
+        Pin *out = &filter->outputs.back();
+
+        if(binding.button) {
+            NodeJoystick *jsnode = binding.button->jsnode;
+            int btn = binding.button->button;
+            Pin *joyout = jsnode->PinFromButton(btn);
+
+            links.push_back({ ed::LinkId(linkidgen++), in->id, joyout->id });
+        }
+
+        return out;
+    };
+
+    for(auto &action: wcfg.actions) {
+        if(action.nodeType.empty() || action.pinName.empty()) return;
+
+        Pin *src = NULL;
+        if(action.modifier != 4) {
+            src = GetFilteredPinSrc(action);
+        } else if(action.button) { // link actions with "Any" modifier directly from controller to action pin
+            NodeJoystick *jsnode = action.button->jsnode;
+            int btn = action.button->button;
+            src = jsnode->PinFromButton(btn);
+        }
+        if(src) {
+            Node *node = GetActionNode(action.nodeType);
+            node->enabled = true;
+            Pin *dst = node->GetInputPinFromName(action.pinName.c_str());
+            links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+        }
+    }
 
     dirty = true;
     TopologicalSort();

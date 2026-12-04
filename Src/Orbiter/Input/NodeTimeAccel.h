@@ -2,7 +2,7 @@
 
 #include "Node.h"
 
-DECLARE_NODE_SINGLETON(NodeTimeAccel)
+DECLARE_ACTION_NODE(NodeTimeAccel)
 
 class NodeTimeAccel : public Node
 {

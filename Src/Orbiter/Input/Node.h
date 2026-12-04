@@ -10,23 +10,23 @@
 #define RegisterPin(name, var) RegisterPinInternal(#var, name, var)
 #define RegisterPinWithDefault(name, var, def) RegisterPinInternal(#var, name, var, def)
 
-#define DECLARE_NODE_SINGLETON(T) \
-class T; \
+#define DECLARE_ACTION_NODE(T) \
+    class T; \
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
-        static constexpr bool IsSingleton = true; \
+        static constexpr bool IsAction = true; \
     };
 
 #define DECLARE_NODE(T) \
-class T; \
+    class T; \
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
-        static constexpr bool IsSingleton = false; \
+        static constexpr bool IsAction = false; \
     };
 
 #define DECLARE_NODE_TRAITS(T) \
     const char* GetTypeName() const override { return NodeTraits<T>::TypeName; } \
-    bool IsSingleton() const override { return NodeTraits<T>::IsSingleton; }
+    bool IsAction() const override { return NodeTraits<T>::IsAction; }
 
 template <typename T>
 struct NodeTraits; // Intentionally undefined
@@ -126,7 +126,8 @@ public:
     }
     Pin *AddInput(const char *iname, const char *dname, Pin::type type);
     Pin *AddOutput(const char *iname, const char *dname, Pin::type type);
-    Pin *GetInputPinFromName(const char *iname);
+    Pin *GetInputPinFromName(const char *internalName);
+    Pin *GetOutputPinFromName(const char *internalName);
     void ComputeLayout();
     void UpdateInputs();
     void InitDefault(int id);
@@ -136,7 +137,7 @@ public:
 
     // Serialization
     virtual const char* GetTypeName() const = 0;
-    virtual bool IsSingleton() const = 0;
+    virtual bool IsAction() const = 0;
     virtual void ToJSON(crude_json::value &out);
     virtual void InitFromJSON(const crude_json::value &in);
     const crude_json::value *jsonTemplate = NULL;

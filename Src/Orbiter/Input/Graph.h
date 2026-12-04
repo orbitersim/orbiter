@@ -28,16 +28,23 @@ class NodeFactory {
 public:
     struct NodeInfo {
         std::function<Node *()> maker;
-        bool isSingleton;
+        bool isAction;
     };
     std::map<std::string, NodeInfo> types;
 
     template <typename T> void Register() {
-        types[NodeTraits<T>::TypeName]={[]()->Node * { return new T(); }, NodeTraits<T>::IsSingleton};
+        types[NodeTraits<T>::TypeName]={[]()->Node * { return new T(); }, NodeTraits<T>::IsAction};
     }
 
     Node *MakeNode(const char *type) {
         auto it = types.find(type);
+        if(it == types.end()) return NULL;
+        return it->second.maker();
+    }
+
+    template <typename T>
+    Node *MakeNode() {
+        auto it = types.find(NodeTraits<T>::TypeName);
         if(it == types.end()) return NULL;
         return it->second.maker();
     }
@@ -103,7 +110,6 @@ class AxisDetector {
     Candidate bestCandidate;
     std::unordered_map<NodeJoystick*, std::vector<AxisRange>> axisRanges;
 public:
-//    AxisDetector(const std::vector<std::unique_ptr<Node>> &nodes) { Reset(nodes); }
     void Reset(const std::vector<std::unique_ptr<Node>> &nodes);
     std::optional<Candidate> Update();
 };
@@ -112,7 +118,7 @@ class ButtonDetector {
     std::vector<Node *> nodes;
     std::optional<ButtonAssignment> detected;
 public:
-//    ButtonDetector(const std::vector<std::unique_ptr<Node>> &n) { Reset(n); }
+    void Reset() { detected.reset(); }
     void Reset(const std::vector<std::unique_ptr<Node>> &n);
     std::optional<ButtonAssignment> Update();
 };
@@ -121,7 +127,6 @@ class HatDetector {
     std::vector<Node *> nodes;
     std::optional<HatAssignment> detected;
 public:
-//    HatDetector(const std::vector<std::unique_ptr<Node>> &n) { Reset(n); }
     void Reset(const std::vector<std::unique_ptr<Node>> &n);
     std::optional<HatAssignment> Update();
 };
@@ -136,8 +141,31 @@ public:
     std::optional<HatAssignment> camera;
     std::optional<ButtonAssignment> modkey;
 
+    struct ModifierBinding {
+        ImVec4 color;
+        std::optional<ButtonAssignment> button;
+    };
+
+    ModifierBinding mod1{ImVec4(0.000f, 0.447f, 0.698f, 1.0f)};
+    ModifierBinding mod2{ImVec4(0.902f, 0.624f, 0.000f, 1.0f)};
+
+    struct ActionBinding {
+        std::string nodeType;
+        std::string pinName;
+        int modifier;  // 0 = none, 1 = mod1, 2 = mod2, 3 = mod1 + mod2, 4 = any
+        std::optional<ButtonAssignment> button;
+    };
+    std::vector<ActionBinding> actions;
+
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
+
+    // Not serialized
+    struct ActionName {
+        std::string displayname;
+        std::string internalname;
+    };
+    std::map<std::string, std::vector<ActionName>> actionsMap;
 };
 
 
@@ -168,6 +196,7 @@ public:
     void Update(bool dryrun);
     void DrawEditor();
     bool DrawWizard(); // returns true on apply
+    void DrawWizardActions();
     void AddNode(std::unique_ptr<Node> node);
     void DeleteNode(Node *node);
     bool NodeHasRoom(ImVec2 pos, ImVec2 size);
@@ -186,9 +215,9 @@ public:
     void GetJoystickCtrl(float ctrl[15]);
     static inline NodeFactory nodeFactory;
     static void GlobalInit();
-    bool HasNodeOfType(const std::string &type);
-    Node *GetNodeOfType(const std::string &type);
+    bool HasActionNode(const std::string &type);
+    Node *GetActionNode(const std::string &type);
     Node *GetNodeFromId(int id);
-    void CreateSingletonNodes();
+    void CreateActionNodes();
     void CreateGraphFromWizard();
 };

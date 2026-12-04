@@ -1,7 +1,7 @@
 #pragma once
 #include "Node.h"
 
-DECLARE_NODE_SINGLETON(NodeLegacyControls)
+DECLARE_ACTION_NODE(NodeLegacyControls)
 
 class NodeLegacyControls : public Node, public INodeLegacyController {
     InputPin<Pin::type::Button> select;

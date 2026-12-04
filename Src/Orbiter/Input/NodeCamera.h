@@ -2,7 +2,7 @@
 
 #include "Node.h"
 
-DECLARE_NODE_SINGLETON(NodeCamera)
+DECLARE_ACTION_NODE(NodeCamera)
 
 class NodeCamera : public Node
 {
