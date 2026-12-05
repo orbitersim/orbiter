@@ -38,16 +38,15 @@ public:
 	bool IsLogicalKey (char *kstate, int lfunc) const;
 	// return true if logical function lfunc is selected by key state kstate
 
-	bool IsLogicalKey (DWORD &key, char *kstate, int lfunc, bool clearkey = true) const;
+	bool IsLogicalKey (uint8_t &key, char *kstate, int lfunc, bool clearkey = true) const;
 	// return true if logical function lfunc is selected by key and kstate
 	// (kstate only used for modifier keys)
 	// if clearkey == true then key is set to 0 on return, if a match is found
 
-private:
-	bool IsMatchingModifier (char *kstate, WORD key) const;
-
 	bool ScanStr (char *cbuf, WORD &key) const;
 	char *PrintStr (char *cbuf, WORD &key) const;
+private:
+	bool IsMatchingModifier (char *kstate, WORD key) const;
 
 	WORD func[LKEY_COUNT];
 	// list of logical function keys
