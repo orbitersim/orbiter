@@ -10,14 +10,14 @@ extern TimeData td;
 extern Orbiter *g_pOrbiter;
 extern Vessel *g_focusobj;
 
-NodeLegacyControls::NodeLegacyControls() : Node("Legacy Controller")
+NodeLegacyControls::NodeLegacyControls() : Node("Basic controller")
 {
 }
 
 void NodeLegacyControls::RegisterPins()
 {
     RegisterPinWithDefault("Select", select, true);
-    RegisterPin("ModKey", ModKey);
+    RegisterPin("Alternate mode", ModKey);
     RegisterPin("Main engine", MainEngine);
     RegisterPin("Bank/Yaw", BankYaw);
     RegisterPin("Pitch/Vertical translation", PitchVert);

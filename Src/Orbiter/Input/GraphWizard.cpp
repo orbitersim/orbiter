@@ -449,6 +449,7 @@ void WizardConfig::ToJSON(crude_json::value &out) {
         out["modkey"] = tmp;
     }
 
+    // Save modifiers configuration
 
     auto serializeModifier = [](ModifierBinding &modifier) {
         crude_json::value tmp;
@@ -472,6 +473,8 @@ void WizardConfig::ToJSON(crude_json::value &out) {
     out["mod1"] = serializeModifier(mod1);
     out["mod2"] = serializeModifier(mod2);
 
+    // Save actions mapping configuration
+
     crude_json::value actionsArray = crude_json::array();
 
     for (auto &action : actions) {
@@ -489,8 +492,32 @@ void WizardConfig::ToJSON(crude_json::value &out) {
 
         actionsArray.push_back(tmp);
     }
+    if(actions.size() > 0)
+        out["actions"] = actionsArray;
 
-    out["actions"] = actionsArray;
+    // Save key bindings configuration
+    crude_json::value keyBindArray = crude_json::array();
+    
+    for (auto &keybind : keybinds) {
+        crude_json::value tmp;
+
+        tmp["key"] = std::to_string(keybind.bind.key);
+        tmp["ctrl"] = keybind.bind.ctrl;
+        tmp["alt"] = keybind.bind.alt;
+        tmp["shift"] = keybind.bind.shift;
+        tmp["modifier"] = std::to_string(keybind.modifier);
+
+        if (keybind.button) {
+            crude_json::value button;
+            keybind.button->ToJSON(button);
+            tmp["button"] = button;
+        }
+
+        keyBindArray.push_back(tmp);
+    }
+    if(keybinds.size() > 0)
+        out["keybinds"] = keyBindArray;
+    
 }
 
 bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId) {
@@ -575,6 +602,30 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 
     deserializeModifier("mod1", mod1);
     deserializeModifier("mod2", mod2);
+
+    // Key bindings
+    keybinds.clear();
+
+    if (in.contains("keybinds") && in["keybinds"].is_array()) {
+        for (auto &entry : in["keybinds"].get<crude_json::array>()) {
+            KeyBinding kb;
+
+            kb.bind.key = std::stoi(entry["key"].get<std::string>());
+            kb.bind.ctrl = entry["ctrl"].get<bool>();
+            kb.bind.alt = entry["alt"].get<bool>();
+            kb.bind.shift = entry["shift"].get<bool>();
+            kb.modifier = std::stoi(entry["modifier"].get<std::string>());
+
+            if (entry.contains("button")) {
+                ButtonAssignment tmp;
+                if (tmp.FromJSON(entry["button"], nodeFromId))
+                    kb.button = tmp;
+            }
+
+            keybinds.push_back(std::move(kb));
+        }
+    }
+
 
     return true;
 }
@@ -1002,6 +1053,9 @@ static float drawStripedBox(
 
     return width;
 }
+#include "Keymap.h"
+#include "Orbiter.h"
+extern Orbiter *g_pOrbiter;
 
 void ControllerGraph::DrawWizardActions()
 {
@@ -1091,6 +1145,86 @@ void ControllerGraph::DrawWizardActions()
     // Actions
     // ---------------------------------------------------------
 
+    auto drawBox = [](ImDrawList* dl, ImVec2 p, float height,
+                        const ImVec4& color, const char* text) {
+        constexpr float paddingX = 5.0f;
+
+        ImVec2 textSize = ImGui::CalcTextSize(text);
+        float width = textSize.x + paddingX * 2.0f;
+
+        ImVec2 max(p.x + width, p.y + height);
+
+        float rounding = ImGui::GetStyle().FrameRounding;
+
+        dl->AddRectFilled(p, max, ImGui::GetColorU32(color), rounding);
+
+        ImVec2 textPos(p.x + (width - textSize.x) * 0.5f, p.y + (height - textSize.y) * 0.5f);
+
+        dl->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), text);
+
+        return width;
+    };
+
+    auto drawModifier = [&](int value, ImVec2 min, ImVec2 max) {
+        constexpr float paddingX = 5.0f;
+
+        float size = ImGui::GetTextLineHeight();
+        float gap = 4.0f;
+        float plusWidth = ImGui::CalcTextSize("+").x;
+
+        float noneWidth = ImGui::CalcTextSize("None").x + paddingX * 2.0f;
+        float mod1Width = ImGui::CalcTextSize("Mod1").x + paddingX * 2.0f;
+        float mod2Width = ImGui::CalcTextSize("Mod2").x + paddingX * 2.0f;
+        float anyWidth = ImGui::CalcTextSize("Any").x + paddingX * 2.0f;
+
+        float width = 0.0f;
+
+        switch (value) {
+        case 0:
+            width = noneWidth;
+            break;
+        case 1:
+            width = mod1Width;
+            break;
+        case 2:
+            width = mod2Width;
+            break;
+        case 3:
+            width = mod1Width + mod2Width + plusWidth + gap * 2.0f;
+            break;
+        case 4:
+            width = anyWidth;
+            break;
+        }
+
+        float x = min.x + (max.x - min.x - width) * 0.5f;
+        float y = min.y + (max.y - min.y - size) * 0.5f;
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        if (value == 0) {
+            drawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
+        }
+
+        if (value == 1 || value == 3) {
+            float w = drawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
+            x += w;
+        }
+
+        if (value == 3) {
+            dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
+
+            x += gap + plusWidth + gap;
+        }
+
+        if (value == 2 || value == 3) {
+            drawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
+        }
+        if (value == 4) {
+            drawStripedBox(dl, ImVec2(x, y), size, "Any", wcfg.mod1.color, wcfg.mod2.color);
+        }
+    };
+
     ImGui::SeparatorText("Actions mapping");
 
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
@@ -1122,86 +1256,6 @@ void ControllerGraph::DrawWizardActions()
             // -------------------------------------------------
 
             ImGui::TableSetColumnIndex(0);
-
-            auto drawBox = [](ImDrawList* dl, ImVec2 p, float height,
-                              const ImVec4& color, const char* text) {
-                constexpr float paddingX = 5.0f;
-
-                ImVec2 textSize = ImGui::CalcTextSize(text);
-                float width = textSize.x + paddingX * 2.0f;
-
-                ImVec2 max(p.x + width, p.y + height);
-
-                float rounding = ImGui::GetStyle().FrameRounding;
-
-                dl->AddRectFilled(p, max, ImGui::GetColorU32(color), rounding);
-
-                ImVec2 textPos(p.x + (width - textSize.x) * 0.5f, p.y + (height - textSize.y) * 0.5f);
-
-                dl->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), text);
-
-                return width;
-            };
-
-            auto drawModifier = [&](int value, ImVec2 min, ImVec2 max) {
-                constexpr float paddingX = 5.0f;
-
-                float size = ImGui::GetTextLineHeight();
-                float gap = 4.0f;
-                float plusWidth = ImGui::CalcTextSize("+").x;
-
-                float noneWidth = ImGui::CalcTextSize("None").x + paddingX * 2.0f;
-                float mod1Width = ImGui::CalcTextSize("Mod1").x + paddingX * 2.0f;
-                float mod2Width = ImGui::CalcTextSize("Mod2").x + paddingX * 2.0f;
-                float anyWidth = ImGui::CalcTextSize("Any").x + paddingX * 2.0f;
-
-                float width = 0.0f;
-
-                switch (value) {
-                case 0:
-                    width = noneWidth;
-                    break;
-                case 1:
-                    width = mod1Width;
-                    break;
-                case 2:
-                    width = mod2Width;
-                    break;
-                case 3:
-                    width = mod1Width + mod2Width + plusWidth + gap * 2.0f;
-                    break;
-                case 4:
-                    width = anyWidth;
-                    break;
-                }
-
-                float x = min.x + (max.x - min.x - width) * 0.5f;
-                float y = min.y + (max.y - min.y - size) * 0.5f;
-
-                ImDrawList* dl = ImGui::GetWindowDrawList();
-
-                if (value == 0) {
-                    drawBox(dl, ImVec2(x, y), size, ImVec4(0, 0, 0, 0), "None");
-                }
-
-                if (value == 1 || value == 3) {
-                    float w = drawBox(dl, ImVec2(x, y), size, wcfg.mod1.color, "Mod1");
-                    x += w;
-                }
-
-                if (value == 3) {
-                    dl->AddText(ImVec2(x + gap, y), ImGui::GetColorU32(ImGuiCol_Text), "+");
-
-                    x += gap + plusWidth + gap;
-                }
-
-                if (value == 2 || value == 3) {
-                    drawBox(dl, ImVec2(x, y), size, wcfg.mod2.color, "Mod2");
-                }
-                if (value == 4) {
-                    drawStripedBox(dl, ImVec2(x, y), size, "Any", wcfg.mod1.color, wcfg.mod2.color);
-                }
-            };
 
             if (TableCombo("##Modifier", " ")) {
                 for (int j = 0; j < 5; ++j) {
@@ -1333,6 +1387,125 @@ void ControllerGraph::DrawWizardActions()
     }
     if (ImGui::Button("New mapping"))
         wcfg.actions.emplace_back();
+
+
+
+    // ---------------------------------------------------------
+    // Key bindings
+    // ---------------------------------------------------------
+
+    ImGui::SeparatorText("Key bindings");
+
+    if (ImGui::BeginTable("KeyBindsTable", 5,
+        ImGuiTableFlags_Resizable |
+        ImGuiTableFlags_RowBg |
+        ImGuiTableFlags_BordersOuter |
+        ImGuiTableFlags_BordersV))
+    {
+        ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("Button", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Delete", ImGuiTableColumnFlags_WidthFixed, 30.0f);
+
+        ImGui::TableHeadersRow();
+        int id = 0;
+        const Keymap &keymap = g_pOrbiter->keymap;
+        for (size_t i = 0; i < wcfg.keybinds.size(); ) {
+            auto &keybind = wcfg.keybinds[i];
+            ImGui::PushID(id);
+            ImGui::TableNextRow();
+
+            // -------------------------------------------------
+            // Modifier
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(0);
+
+            if (TableCombo("##Modifier", " ")) {
+                for (int j = 0; j < 5; ++j) {
+                    ImGui::PushID(j);
+
+                    if (ImGui::Selectable("##Modifier", keybind.modifier == j, 0,
+                                          ImVec2(0, ImGui::GetTextLineHeightWithSpacing()))) {
+                        keybind.modifier = j;
+                    }
+
+                    drawModifier(j, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+                    if (keybind.modifier == j)
+                        ImGui::SetItemDefaultFocus();
+
+                    ImGui::PopID();
+                }
+
+                ImGui::EndCombo();
+            }
+
+            drawModifier(keybind.modifier, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+            // -------------------------------------------------
+            // Modifier
+            // -------------------------------------------------
+            ImGui::TableSetColumnIndex(1);
+            WORD key = (WORD)(keybind.bind.key);
+            char buf[32];
+            keymap.PrintStr(buf, key);
+
+            ImGui::SetNextItemWidth(60);
+            if(ImGui::InputText("##keybind",buf, 32)) {
+                uint16_t val;
+                if(keymap.ScanStr(buf, val)) {
+                    keybind.bind.key = (int)val;
+                }
+            }
+            ImGui::SameLine();
+            ImGui::Checkbox("Ctrl", &keybind.bind.ctrl);
+            ImGui::SameLine();
+            ImGui::Checkbox("Alt", &keybind.bind.alt);
+            ImGui::SameLine();
+            ImGui::Checkbox("Shift", &keybind.bind.shift);
+
+
+            // -------------------------------------------------
+            // Button
+            // -------------------------------------------------
+            ImGui::TableSetColumnIndex(2);
+
+            AssignButton("##Button", keybind.button, btnDetector);
+
+            ImGui::TableSetColumnIndex(3);
+
+            if (keybind.button)
+                ImGui::TextUnformatted(keybind.button->jsnode->name.c_str());
+            else
+                ImGui::TextUnformatted("-");
+
+
+
+            // -------------------------------------------------
+            // Remove row
+            // -------------------------------------------------
+
+            ImGui::TableSetColumnIndex(4);
+            bool remove = false;
+            if (ImGui::SmallButton(ICON_FA_TRASH_CAN))
+                remove = true;
+
+            ImGui::PopID();
+
+            if (remove)
+                wcfg.keybinds.erase(wcfg.keybinds.begin() + i);
+            else
+                ++i;
+
+            ++id;
+        }
+
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("New key"))
+        wcfg.keybinds.emplace_back();
 
 
     ImGui::PopStyleVar(1);
@@ -1715,7 +1888,6 @@ void ControllerGraph::CreateGraphFromWizard()
         }
     };
 
-
     linkJoyPin(wcfg.pitch,      "PitchVert");
     linkJoyPin(wcfg.bank,       "BankYaw");
     linkJoyPin(wcfg.yaw,        "YawLat");
@@ -1784,9 +1956,11 @@ void ControllerGraph::CreateGraphFromWizard()
     src = sel->GetOutputPinFromName("O4");
     links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
 
-    auto GetFilteredPinSrc = [&](WizardConfig::ActionBinding &binding) -> Pin * {
+//    auto GetFilteredPinSrc = [&](WizardConfig::ActionBinding &binding) -> Pin * {
+    auto GetFilteredPinSrc = [&](int modifier, std::optional<ButtonAssignment> &button) -> Pin * {
         NodeFilter *filter = NULL;
-        switch(binding.modifier) {
+//        switch(binding.modifier) {
+        switch(modifier) {
             case 0: // None
                 filter = dynamic_cast<NodeFilter *>(nonefilter);
                 break;
@@ -1807,9 +1981,12 @@ void ControllerGraph::CreateGraphFromWizard()
         UpdatePinMapping(filter);
         Pin *out = &filter->outputs.back();
 
-        if(binding.button) {
-            NodeJoystick *jsnode = binding.button->jsnode;
-            int btn = binding.button->button;
+//        if(binding.button) {
+        if(button) {
+//            NodeJoystick *jsnode = binding.button->jsnode;
+//            int btn = binding.button->button;
+            NodeJoystick *jsnode = button->jsnode;
+            int btn = button->button;
             Pin *joyout = jsnode->PinFromButton(btn);
 
             links.push_back({ ed::LinkId(linkidgen++), in->id, joyout->id });
@@ -1819,11 +1996,11 @@ void ControllerGraph::CreateGraphFromWizard()
     };
 
     for(auto &action: wcfg.actions) {
-        if(action.nodeType.empty() || action.pinName.empty()) return;
+        if(action.nodeType.empty() || action.pinName.empty()) continue;
 
         Pin *src = NULL;
         if(action.modifier != 4) {
-            src = GetFilteredPinSrc(action);
+            src = GetFilteredPinSrc(action.modifier, action.button);
         } else if(action.button) { // link actions with "Any" modifier directly from controller to action pin
             NodeJoystick *jsnode = action.button->jsnode;
             int btn = action.button->button;
@@ -1836,6 +2013,31 @@ void ControllerGraph::CreateGraphFromWizard()
             links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
         }
     }
+
+    // Key bindings
+    Node *node = nodeFactory.MakeNode<NodeKeyBinds>();
+    node->InitDefault(nodeidgen++);
+    AddNode(std::unique_ptr<Node>(node));
+    NodeKeyBinds *kb = dynamic_cast<NodeKeyBinds *>(node);
+
+    for(auto &keybind: wcfg.keybinds) {
+        if(keybind.bind.key == 0) continue;
+
+        Pin *src = NULL;
+        if(keybind.modifier != 4) {
+            src = GetFilteredPinSrc(keybind.modifier, keybind.button);
+        } else if(keybind.button) { // link actions with "Any" modifier directly from controller to action pin
+            NodeJoystick *jsnode = keybind.button->jsnode;
+            int btn = keybind.button->button;
+            src = jsnode->PinFromButton(btn);
+        }
+        if(src) {
+            kb->enabled = true;
+            Pin *dst = kb->CreateNewKeyBinding(keybind.bind);//node->GetInputPinFromName(action.pinName.c_str());
+            links.push_back({ ed::LinkId(linkidgen++), dst->id, src->id });
+        }
+    }
+    UpdatePinMapping(kb);
 
     dirty = true;
     TopologicalSort();

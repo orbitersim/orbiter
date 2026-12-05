@@ -18,7 +18,7 @@ public:
     InputPin<Pin::type::ButtonPressed> x1000;
     InputPin<Pin::type::ButtonPressed> x10000;
 
-    NodeTimeAccel():Node("Time Acceleration") {}
+    NodeTimeAccel():Node("Time management") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 

@@ -12,10 +12,10 @@ extern Vessel *g_focusobj;
 void NodeCamera::RegisterPins()
 {
     RegisterPinWithDefault("Select", select, true);
-    RegisterPin("Hat", hat);
+    RegisterPin("Hat control", hat);
     RegisterPin("Reset cockpit view", reset);
-    RegisterPin("RotX", rotX);
-    RegisterPin("RotY", rotY);
+    RegisterPin("Rotate X", rotX);
+    RegisterPin("Rotate Y", rotY);
     RegisterPin("Toggle internal/external", toggleView);
 }
 

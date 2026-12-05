@@ -17,7 +17,7 @@ public:
     InputPin<Pin::type::ButtonPressed> holdalt;
     InputPin<Pin::type::ButtonPressed> off;
 
-    NodeRCSPrograms():Node("RCS Programs") {}
+    NodeRCSPrograms():Node("RCS autopilots") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 

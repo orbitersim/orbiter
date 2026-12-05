@@ -89,8 +89,10 @@ void ControllerGraph::UpdatePinMapping(Node *node)
 void ControllerGraph::AddNode(std::unique_ptr<Node> node) {
     assert(node->initialized);
     UpdatePinMapping(node.get());
-    for(auto &i: node->inputs) {
-        wcfg.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name});
+    if(node->IsAction()) {
+        for(auto &i: node->inputs) {
+            wcfg.actionsMap[node->GetTypeName()].push_back({i.displayname, i.name});
+        }
     }
     nodes.emplace_back(std::move(node));
     dirty = true;

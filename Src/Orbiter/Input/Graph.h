@@ -9,6 +9,7 @@
 #include <imgui_node_editor.h>
 #include <functional>
 #include "crude_json.h"
+#include "NodeKeyBinds.h"
 
 namespace ed = ax::NodeEditor;
 
@@ -131,7 +132,6 @@ public:
     std::optional<HatAssignment> Update();
 };
 
-
 class WizardConfig {
 public:
     std::optional<AxisAssignment> pitch;
@@ -156,6 +156,14 @@ public:
         std::optional<ButtonAssignment> button;
     };
     std::vector<ActionBinding> actions;
+
+    struct KeyBinding {
+        int modifier;  // 0 = none, 1 = mod1, 2 = mod2, 3 = mod1 + mod2, 4 = any
+        std::optional<ButtonAssignment> button;
+        NodeKeyBinds::KeyBind bind;
+    };
+
+    std::vector<KeyBinding> keybinds;
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);

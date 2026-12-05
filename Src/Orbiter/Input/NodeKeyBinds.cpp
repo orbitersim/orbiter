@@ -108,10 +108,19 @@ void NodeKeyBinds::Draw(std::function<bool(const Pin *)> filter)
 
     ed::EndNode();
 }
+
 Pin *NodeKeyBinds::CreateNewInput(Pin::type t)
 {
+    assert(t == Pin::type::ButtonPressed);
     Pin *p = Node::CreateNewInput(t);
     keybinds.emplace_back();
+    return p;
+}
+
+Pin *NodeKeyBinds::CreateNewKeyBinding(const KeyBind &kb)
+{
+    Pin *p = Node::CreateNewInput(Pin::type::ButtonPressed);
+    keybinds.emplace_back(kb);
     return p;
 }
 

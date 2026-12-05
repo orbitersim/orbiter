@@ -14,7 +14,7 @@ public:
     InputPin<Pin::type::ButtonPressed> reset;
     InputPin<Pin::type::ButtonPressed> toggleView;
 
-    NodeCamera():Node("Camera") {}
+    NodeCamera():Node("Camera movement") {}
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
 
