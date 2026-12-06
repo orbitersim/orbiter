@@ -43,7 +43,7 @@ We recognise the impact generative "AI" large language model (LLM) tools are hav
 
 As such, contributions **MUST NOT** contain LLM-generated code, or code "co-authored" by an LLM, "AI Agent", or similar generative tool Contributions which are, or appear to be, produced in this manner will be rejected without review. Pull request messages explaining the changes contained in the code are also covered here. You **MUST** understand the code you are submitting and be able to describe it yourself.
 
-Contributions **MAY** make use of _assistive_ tooling provided this is used in a way which does not result in generated content forming part of the contribution itself. This includes IDE features such as code completion (where this does not rely on generative AI), the use of LLM tooling to summarise documentation or language features, or for static analysis and debugging workflows.
+Contributions **MAY** make use of _assistive_ tooling provided this is used in a way which does not result in generated content forming part of the contribution itself. This includes IDE features such as code completion (where this does not rely on generative AI), the use of LLM tooling to summarise documentation or language features, or for static analysis and debugging workflows. Where this sort of assistance is used, it **MUST** be made clear in your submission.
 
 Pull requests **MUST** also be kept as small as is practical for the work they contain. Contributors **SHOULD** expect their pull request will be read by a human being, rather than an LLM, and structure them accordingly.
 
