@@ -37,14 +37,17 @@ stylistic choices are therefore discouraged in favour of this approach.
 
 ## Use of generative AI tools for contributors
 
-This is a big and divisive topic currently and deserves its own section. At the moment the discussion is still taking place on
-how the Orbiter project should handle contributions that are wholly or in part generated with these tools.
+We recognise the impact generative "AI" large language model (LLM) tools are having on the software development industry as a
+whole and on the open-source ecosystem in particular. While these tools allow for rapid prototyping and generation of code,
+they also impart a significantly increased reponsibility to maintainers for each contribution. Orbiter is a community project
+maintained by volunteers, and the pace, volume and quality of change offered by these tools is not appropriate or relevant here.
 
-A consensus has yet to be reached in the discussion, which will inform the guidance set out in this section.
+As such, contributions **MUST NOT** contain LLM-generated code, or code "co-authored" by an LLM, "AI Agent", or similar generative tool.
+Contributions which are, or appear to be, produced in this manner will be rejected without review.
 
-As an already established minimum, contributed code **MUST** be fully understood by the contributor. Orbiter contribution
-is a constructive process, but you **MUST** be able to explain the logic in your pull request as necessary for a reviewer
-to understand it. This is expected regardless of the consensus on AI tooling above.
+Contributions **MAY** make use of _assistive_ tooling provided this is used in a way which does not result in generated content forming
+part of the contribution itself. This includes IDE features such as code completion (where this does not rely on generative AI), the use
+of LLM tooling to summarise documentation or language features, or for static analysis and debugging workflows.
 
 Pull requests **MUST** also be kept as small as is practical for the work they contain. Contributors **SHOULD** expect their
 pull request will be read by a human being, rather than an LLM, and structure them accordingly.
