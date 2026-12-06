@@ -23,6 +23,8 @@ Please do bear in mind that Orbiter is a volunteer project with a fairly small c
 
 It's a good idea to get familiar with how the simulator is built and get yourself set up with a good working environment. You can find some guidance on that in [this document](https://github.com/orbitersim/orbiter/blob/main/COMPILE.md), including an autobuild script.
 
+Submissions to the Orbiter core fall under the project's MIT license and become part of the core project, therefore fallng under the scope of the guidance below. If you wish to retain full creative control over your work, consider releasing it as an Orbiter add-on module instead of submitting it to the Orbiter core. Occasionally, core submission **MAY** be rejected if the functionality would be better suited for this approach than being part of the core.
+
 ## Code style and standards
 
 The Orbiter core itself was largely the work of a single developer prior to 2020, and as such has its own particular style.
