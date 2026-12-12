@@ -1348,6 +1348,43 @@ static void DrawControllerTab(ControllerGraph *graph) {
 
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
+    bool hasController = false;
+    for(const auto& node : graph->nodes) {
+        auto *jsnode = dynamic_cast<NodeJoystick*>(node.get());
+        if (jsnode && jsnode->IsAttached()) {
+            hasController = true;
+            break;
+        }
+    }
+
+    if(!hasController) {
+        const char *title = ICON_FA_TRIANGLE_EXCLAMATION "  No controller detected";
+        const char *hint  = "Connect an input device to continue.";
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
+
+        const ImVec2 avail = ImGui::GetContentRegionAvail();
+        const float startX = ImGui::GetCursorPosX();
+        const float blockHeight = ImGui::GetTextLineHeightWithSpacing() * 2.0f;
+
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (avail.y - blockHeight) * 0.5f));
+
+        auto centeredText = [&](const char *text) {
+            const float offset = (avail.x - ImGui::CalcTextSize(text).x) * 0.5f;
+            ImGui::SetCursorPosX(startX + std::max(0.0f, offset));
+            ImGui::TextUnformatted(text);
+        };
+
+        centeredText(title);
+        centeredText(hint);
+
+        ImGui::PopFont();
+
+        assignActiveId = 0;        // cancel any pending detection
+        return false;
+    }
+
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
     auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *pinName, int axis) {
         auto action = GetLegacyAction(pinName);
