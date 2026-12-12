@@ -603,7 +603,7 @@ bool GraphWizard::AssignAxis(const char *str_id, InputAssignment &assignment)
             float rawVal = normalize(jstate->axis[aa.axis]);
             Pin *pin = aa.jsnode->PinFromAxis(aa.axis);
             
-            NodeJoystick::TransferFunctionEditor(ImVec2(320,320), "Cal", &pin->context, rawVal, true);
+            NodeJoystick::TransferFunctionEditor(ImVec2(320,320), "Calibration", &pin->context, rawVal, true);
             ImGui::EndPopup();
         }
         ImGui::SameLine(0,0);
@@ -852,7 +852,15 @@ static void DrawModifier(const char *label, const WizardConfig::ModifierBinding 
 
     ImGui::GetWindowDrawList()->AddText(textPos, ImGui::GetColorU32(ImGuiCol_Text), label);
 }
+static bool CenteredCheckbox(const char *id, bool *value)
+{
+    // A checkbox without a visible label is a square of frame height
+    const float offset = (ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight()) * 0.5f;
+    if (offset > 0.0f)
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
 
+    return ImGui::Checkbox(id, value);
+}
 void GraphWizard::ModifierCombo(WizardConfig::Modifier &modifier)
 {
     if (TableCombo("##Modifier", " ")) {
@@ -1025,12 +1033,12 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             // Hold
             ImGui::TableSetColumnIndex(4);
             ImGui::BeginDisabled(binding.modifier == WizardConfig::Modifier::Any);
-            ImGui::Checkbox("##Hold", &binding.hold);
+            CenteredCheckbox("##Hold", &binding.hold);
             ImGui::EndDisabled();
 
             // Invert
             ImGui::TableSetColumnIndex(5);
-            ImGui::Checkbox("##Invert", &binding.invert);
+            CenteredCheckbox("##Invert", &binding.invert);
 
             // Controller name
             ImGui::TableSetColumnIndex(6);
@@ -1121,7 +1129,7 @@ void GraphWizard::DrawKeyBindings(ControllerGraph *graph)
             // Hold
             ImGui::TableSetColumnIndex(3);
             ImGui::BeginDisabled(keybind.modifier == WizardConfig::Modifier::Any);
-            ImGui::Checkbox("##Hold", &keybind.hold);
+            CenteredCheckbox("##Hold", &keybind.hold);
             ImGui::EndDisabled();
 
             // Controller name
