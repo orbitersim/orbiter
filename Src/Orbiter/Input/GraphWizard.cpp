@@ -861,6 +861,16 @@ static bool CenteredCheckbox(const char *id, bool *value)
 
     return ImGui::Checkbox(id, value);
 }
+static bool CenteredButton(const char *label)
+{
+    // A checkbox without a visible label is a square of frame height
+    const float offset = (ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(label).x) * 0.5f;
+    if (offset > 0.0f)
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
+
+    return ImGui::Button(label);
+}
+
 void GraphWizard::ModifierCombo(WizardConfig::Modifier &modifier)
 {
     if (TableCombo("##Modifier", " ")) {
@@ -1363,6 +1373,38 @@ static ImVec2 FitDisplays(float reservedHeight)
     return ImVec2(side, side);
 }
 
+static bool DrawEndwizard()
+{
+    const char *line1 = "This ends the configuration of basic controls for Orbiter";
+    const char *line2 = "The next steps are for advanced configuration and can be skipped";
+
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImGui::PushFont(NULL, style.FontSizeBase * 1.5f);
+
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float startX = ImGui::GetCursorPosX();
+    const float blockHeight = ImGui::GetTextLineHeightWithSpacing() * 4.0f; // 2 lines + newline + button
+
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (avail.y - blockHeight) * 0.5f));
+
+    auto centeredText = [&](const char *text) {
+        const float offset = (avail.x - ImGui::CalcTextSize(text).x) * 0.5f;
+        ImGui::SetCursorPosX(startX + std::max(0.0f, offset));
+        ImGui::TextUnformatted(text);
+    };
+
+    centeredText(line1);
+    centeredText(line2);
+
+    ImGui::NewLine();
+
+    bool done = CenteredButton("I'm done");
+
+    ImGui::PopFont();
+
+    return done;
+}
+
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     bool hasController = false;
@@ -1403,7 +1445,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     }
 
     const std::vector<std::unique_ptr<Node>> &nodes = graph->nodes;
-    auto configureAxis = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *pinName, int axis) {
+    auto configureAxis = [this, &nodes](const char *title, const char *axisDetectText, const char *pinName, int axis) {
         auto action = GetLegacyAction(pinName);
         InputAssignment *ia = action ? &action->input : NULL;
 
@@ -1414,17 +1456,25 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         ImGui::PopFont();
         if(ia && ia->IsAssigned()) {
             AxisAssignment &aa = ia->As<AxisAssignment>();
-            if(ImGui::Button("Reset axis configuration")) {
+            if(ImGui::Button("Reset axis assignment")) {
                 detector.Reset(nodes);
                 ia->Reset();
                 return;
             }
             ImGui::SameLine();
-            if(ImGui::Button("Invert axis")) {
-                action->invert = !action->invert;
-            }
+            ImGui::Checkbox("Invert axis", &action->invert);
 
             NodeJoystick *jsnode = aa.jsnode;
+            Pin *pin = jsnode->PinFromAxis(aa.axis);
+            if(axis == CONFIGURE_ENGINE) {
+                ImGui::SameLine();
+                if(ImGui::Checkbox("Rescale axis", &pin->context.rescale)) {
+                    if(pin->context.rescale) {
+                        pin->context.deadzone = 0.0f;
+                    }
+                }
+            }
+
             if(!jsnode->IsAttached()) {
                 detector.Reset(nodes);
                 ia->Reset();
@@ -1435,7 +1485,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             auto *jstate = joy->GetState();
             auto normalize = [](int v) { return  v < 0 ? v / 32768.0f : v / 32767.0f; };
             float rawVal = normalize(jstate->axis[aa.axis]);
-            Pin *pin = jsnode->PinFromAxis(aa.axis);
 
             float calibratedVal = NodeJoystick::TransformAxisValue(&pin->context, rawVal);
             if(action->invert) calibratedVal = -calibratedVal;
@@ -1459,7 +1508,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &pin->context, rawVal, false);
         } else {
             const float side = FitDisplays(0.0f).x;
-            size = ImVec2(side * 2.0f + style.ItemSpacing.x, side);
+            ImVec2 size = ImVec2(side * 2.0f + style.ItemSpacing.x, side);
             ImGui::Dummy(size);
 
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -1489,7 +1538,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         }
     };
 
-    auto configureCamera = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *hatPinName, const char *altPinName) {
+    auto configureCamera = [this, &nodes](const char *title, const char *axisDetectText, const char *hatPinName, const char *altPinName) {
         const ImGuiStyle& style = ImGui::GetStyle();
 
         auto action = GetLegacyAction(hatPinName);
@@ -1504,7 +1553,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             HatAssignment &ha = iaHat->As<HatAssignment>();
             const ImVec2 ctrlSize = FitDisplays(ImGui::GetFrameHeightWithSpacing());
             ImGui::BeginGroup();
-            if(ImGui::Button("Reset camera configuration")) {
+            if(ImGui::Button("Reset camera assignment")) {
                 detector.Reset(nodes);
                 iaHat->Reset();
                 ImGui::EndGroup();
@@ -1579,7 +1628,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             }
         } else {
             const float side = FitDisplays(0.0f).x;
-            size = ImVec2(side * 2.0f + style.ItemSpacing.x, side);
+            ImVec2 size = ImVec2(side * 2.0f + style.ItemSpacing.x, side);
             ImGui::Dummy(size);
 
             const ImGuiStyle& style = ImGui::GetStyle();
@@ -1614,31 +1663,19 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
     struct WizardTab
     {
         const char* name;
-        std::function<void(const ImVec2 &)> configure;
+        std::function<void()> configure;
     };
 
+    bool applyConfig = false;
     const WizardTab tabs[] =  {
-        {
-            "Controllers", [&](const ImVec2 &) { DrawControllerTab(graph); }
-        },
-        {
-            "Pitch", [&](const ImVec2 &sz) { configureAxis(sz, "Pitch configuration", "Move your pitch control", "PitchVert", CONFIGURE_PITCH); }
-        },
-        {
-            "Bank", [&](const ImVec2 &sz) { configureAxis(sz, "Bank configuration", "Move your bank control", "BankYaw", CONFIGURE_BANK); }
-        },
-        {
-            "Yaw", [&](const ImVec2 &sz) { configureAxis(sz, "Yaw configuration", "Move your yaw control", "YawLat", CONFIGURE_YAW); }
-        },
-        {
-            "Engine", [&](const ImVec2 &sz) { configureAxis(sz, "Engine throttle", "Move your thrust control", "MainEngine", CONFIGURE_ENGINE); }
-        },
-        {
-            "Camera", [&](const ImVec2 &sz) { configureCamera(sz, "Camera configuration", "Touch the hat/dpad that controls the camera", "CamPanel", "ModKey"); }
-        },
-        {
-            "Actions", [&](const ImVec2 &) { DrawWizardActions(graph); }
-        }
+        { "Pitch",  [&](){ configureAxis("Pitch configuration", "Move your pitch control", "PitchVert", CONFIGURE_PITCH); } },
+        { "Bank",   [&](){ configureAxis("Bank configuration", "Move your bank control", "BankYaw", CONFIGURE_BANK); } },
+        { "Yaw",    [&](){ configureAxis("Yaw configuration", "Move your yaw control", "YawLat", CONFIGURE_YAW); } },
+        { "Engine", [&](){ configureAxis("Engine throttle", "Move your thrust control", "MainEngine", CONFIGURE_ENGINE); } },
+        { "Camera", [&](){ configureCamera("Camera configuration", "Touch the hat/dpad that controls the camera", "CamPanel", "ModKey"); } },
+        { "Done",   [&](){ applyConfig = DrawEndwizard(); } },
+        { "Controllers", [&](){ DrawControllerTab(graph); } },
+        { "Actions", [&](){ DrawWizardActions(graph); } }
     };
 
     static int selectedTab = 0;
@@ -1664,13 +1701,17 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
                 // Use a child to keep room for navigation buttons at the bottom
                 ImGui::BeginChild("WizardTabContent", ImVec2(0, -reservedHeight), false);
-                tabs[i].configure(ImVec2(600,300));
+                tabs[i].configure();
                 ImGui::EndChild();
                 ImGui::EndTabItem();
             }
         }
 
         ImGui::EndTabBar();
+    }
+
+    if(applyConfig) {
+        ImGui::OpenPopup("Apply configuration?");
     }
 
     // Prev/Next buttons centerd at the bottom of the window
@@ -1720,14 +1761,27 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
     bool applied = false;
 
-    if(ImGui::BeginPopupModal("Apply configuration?", nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
+    if(ImGui::BeginPopupModal("Apply configuration?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("Applying this configuration will replace your current controller graph.");
         ImGui::TextUnformatted("Do you want to continue?");
 
-        ImGui::Separator();
+        const char *apply = "Apply";
+        const char *cancel = "Cancel";
 
-        if(ImGui::Button("Apply")) {
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        const float padding = ImGui::GetStyle().FramePadding.x * 2.0f;
+
+        // Same size for both, based on the wider label, with some breathing room
+        const float width = std::max(ImGui::CalcTextSize(apply).x,
+                                     ImGui::CalcTextSize(cancel).x) * 2.0f + padding;
+        const float totalWidth = width * 2.0f + spacing;
+
+        const float offset = (ImGui::GetContentRegionAvail().x - totalWidth) * 0.5f;
+        if (offset > 0.0f) {
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
+        }
+
+        if (ImGui::Button(apply, ImVec2(width, 0.0f))) {
             CreateGraphFromWizard(graph);
             graph->Save("graph.json");
             applied = true;
@@ -1736,7 +1790,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
         ImGui::SameLine();
 
-        if(ImGui::Button("Cancel")) {
+        if (ImGui::Button(cancel, ImVec2(width, 0.0f))) {
             ImGui::CloseCurrentPopup();
         }
 
@@ -2067,6 +2121,15 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 
             // Delete keybind Node if no keybinds defined
             if(IsNodeType<NodeKeyBinds>(node.get())) {
+                if(node->inputs.size() == 0) {
+                    graph->DeleteNode(node.get());
+                    keepgoing = true;
+                    break;
+                }
+            }
+
+            // Delete inverter Node if not used
+            if(IsNodeType<NodeInvert>(node.get())) {
                 if(node->inputs.size() == 0) {
                     graph->DeleteNode(node.get());
                     keepgoing = true;

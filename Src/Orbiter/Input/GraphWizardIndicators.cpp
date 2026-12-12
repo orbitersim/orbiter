@@ -46,7 +46,7 @@ void DrawADI(ImVec2 size, float pitch, float bank, float yaw)
     const float extradius = radius + 6.0f;
     const ImVec2 topleft(center.x - extradius, center.y - extradius);
     const ImVec2 bottomright(center.x + extradius, center.y + extradius);
-    dl->PushClipRect(topleft, bottomright);
+    dl->PushClipRect(topleft, bottomright, true);
 
     bank = -bank;
 
@@ -295,7 +295,7 @@ void DrawStarfield(ImVec2 size, float yaw, float pitch)
         return v - extent * floorf(v / extent);
     };
 
-    dl->PushClipRect(pos, pos + size);
+    dl->PushClipRect(pos, pos + size, true);
 
     for(const Star &star: stars)
     {
