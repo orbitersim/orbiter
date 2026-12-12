@@ -92,6 +92,8 @@ private:
 	std::map<UINT, double> currentstate;
 	std::unordered_map<MGROUP_TRANSFORM *, DefAnimState> defstate;
 	std::unordered_set<UINT> applyanim;
+	std::vector<double> lastAnimState;
+	bool animDirty = true;
 };
 
 #endif // !__VKCLIENT_VKVVESSEL_H

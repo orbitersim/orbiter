@@ -163,6 +163,7 @@ void VkVVessel::clbkEvent(DWORD evnt, DWORD_PTR _context)
 		break;
 
 	case EVENT_VESSEL_NEWANIM:
+		animDirty = true;
 		break;
 
 	default:
@@ -183,7 +184,6 @@ bool VkVVessel::Update(bool bMainScene)
 	VkVObject::Update(bMainScene);
 	if (scn && scn->GetSunLight())
 		sunLight = *scn->GetSunLight();
-	bBSRecompute = true;
 	return true;
 }
 
@@ -196,6 +196,7 @@ void VkVVessel::UpdateAnimations(bool bMainScene)
 void VkVVessel::LoadMeshes()
 {
 	bBSRecompute = true;
+	animDirty = true;
 	DisposeMeshes();
 	if (!vessel || !scn || !scn->GetClient())
 		return;
@@ -284,12 +285,14 @@ void VkVVessel::InsertMesh(UINT idx)
 		UpdateOffsetMatrix(meshlist[idx].trans, ofs);
 	}
 
+	animDirty = true;
 	UpdateAnimationsForMesh(-1);
 	bBSRecompute = true;
 }
 
 void VkVVessel::DelMesh(UINT idx)
 {
+	animDirty = true;
 	if (idx == 0xFFFFFFFFu) {
 		DisposeMeshes();
 		return;
@@ -324,6 +327,7 @@ void VkVVessel::ResetMesh(UINT idx)
 	vessel->GetMeshOffset(idx, ofs);
 	UpdateOffsetMatrix(meshlist[idx].trans, ofs);
 
+	animDirty = true;
 	UpdateAnimationsForMesh(-1);
 	bBSRecompute = true;
 }
@@ -333,11 +337,14 @@ void VkVVessel::DisposeAnimations()
 	defstate.clear();
 	applyanim.clear();
 	currentstate.clear();
+	lastAnimState.clear();
+	animDirty = true;
 }
 
 void VkVVessel::ResetAnimations(UINT reset)
 {
 	(void)reset;
+	animDirty = true;
 	bBSRecompute = true;
 }
 
@@ -346,6 +353,9 @@ void VkVVessel::DelAnimation(UINT idx)
 	const UINT na = vessel ? vessel->GetAnimPtr(&anim) : 0;
 	currentstate.erase(idx);
 	applyanim.erase(idx);
+	lastAnimState.clear();
+	animDirty = true;
+	bBSRecompute = true;
 	if (anim && idx < na) {
 		for (UINT k = 0; k < anim[idx].ncomp; ++k) {
 			if (anim[idx].comp && anim[idx].comp[k])
@@ -450,37 +460,61 @@ void VkVVessel::UpdateAnimationsForMesh(int mshidx)
 		return;
 
 	const UINT na = vessel->GetAnimPtr(&anim);
+	bool needUpdate = animDirty || (mshidx >= 0) || (lastAnimState.size() != na);
+
 	for (UINT i = 0; i < na; ++i) {
-		if (currentstate.count(i) == 0)
+		if (currentstate.count(i) == 0) {
 			currentstate[i] = anim[i].defstate;
+			needUpdate = true;
+		}
 		for (UINT k = 0; k < anim[i].ncomp; ++k) {
-			if (anim[i].comp && anim[i].comp[k] && defstate.count(anim[i].comp[k]->trans) == 0)
+			if (anim[i].comp && anim[i].comp[k] && defstate.count(anim[i].comp[k]->trans) == 0) {
 				StoreDefaultState(anim[i].comp[k]);
+				needUpdate = true;
+			}
+		}
+		if (!needUpdate && std::fabs(anim[i].state - lastAnimState[i]) > 1e-12)
+			needUpdate = true;
+	}
+
+	if (!needUpdate)
+		return;
+
+	// Absolute animation evaluation: reset mesh/animation defaults and replay active animations
+	if (mshidx >= 0 && UINT(mshidx) < meshlist.size()) {
+		if (meshlist[mshidx].mesh)
+			meshlist[mshidx].mesh->ResetTransformations();
+	} else {
+		for (MeshRec &rec : meshlist) {
+			if (rec.mesh)
+				rec.mesh->ResetTransformations();
 		}
 	}
 
-	// Absolute animation evaluation: reset mesh/animation defaults and replay active animations
-	for (MeshRec &rec : meshlist) {
-		if (rec.mesh)
-			rec.mesh->ResetTransformations();
-	}
+	applyanim.clear();
+	if (mshidx < 0)
+		lastAnimState.resize(na);
 
 	for (UINT i = 0; i < na; ++i) {
 		currentstate[i] = anim[i].defstate;
-		if (anim[i].state != anim[i].defstate) {
-			for (UINT k = 0; k < anim[i].ncomp; ++k) {
-				if (anim[i].comp && anim[i].comp[k])
-					RestoreDefaultState(anim[i].comp[k]);
-			}
-			applyanim.insert(i);
+		if (mshidx < 0)
+			lastAnimState[i] = anim[i].state;
+		for (UINT k = 0; k < anim[i].ncomp; ++k) {
+			if (anim[i].comp && anim[i].comp[k])
+				RestoreDefaultState(anim[i].comp[k]);
 		}
+		if (anim[i].state != anim[i].defstate)
+			applyanim.insert(i);
 	}
 
 	const UINT meshFilter = (mshidx < 0) ? LOCALVERTEXLIST : UINT(mshidx);
-	for (UINT an : applyanim) {
-		if (an < na)
-			Animate(an, meshFilter);
+	for (UINT i = 0; i < na; ++i) {
+		if (applyanim.count(i) != 0)
+			Animate(i, meshFilter);
 	}
+
+	if (mshidx < 0)
+		animDirty = false;
 	bBSRecompute = true;
 }
 
