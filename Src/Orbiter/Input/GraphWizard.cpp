@@ -1697,17 +1697,16 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     std::unordered_map<Pin *, Pin *> invertedPins;
     auto GetPossiblyInvertedPin = [&](Pin *in, bool invert) {
         if(!invert) return in;
-        Pin *inverted;
+
         auto it = invertedPins.find(in);
-        if(it == invertedPins.end()) {
-            Pin *inverterin = inverter->CreateNewInput(in->ptype);
-            graph->LinkPins(inverterin, in);
-            graph->UpdatePinMapping(inverter);
-            inverted = &inverter->outputs.back();
-        } else {
-            inverted = it->second;
-        }
-        return inverted;
+        if (it != invertedPins.end())
+            return it->second;
+
+        Pin *inverterIn = inverter->CreateNewInput(in->ptype);
+        graph->LinkPins(inverterIn, in);
+        graph->UpdatePinMapping(inverter);
+        invertedPins[in] = &inverter->outputs.back();
+        return &inverter->outputs.back();
     };
 
     // Keep tabs on the Hat2Btn nodes we created because we don't want duplicates
