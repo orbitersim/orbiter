@@ -1346,6 +1346,23 @@ static void DrawControllerTab(ControllerGraph *graph) {
     }
 }
 
+// Side of two squares placed side by side in the remaining space.
+// Also centers the pair horizontally.
+static ImVec2 FitDisplays(float reservedHeight)
+{
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+
+    float side = std::min((avail.x - spacing) * 0.5f, avail.y - reservedHeight);
+    side = std::max(side, ImGui::GetFontSize() * 8.0f);   // minimum readable size
+
+    const float offset = (avail.x - (side * 2.0f + spacing)) * 0.5f;
+    if (offset > 0.0f)
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + offset);
+
+    return ImVec2(side, side);
+}
+
 bool GraphWizard::DrawWizard(ControllerGraph *graph)
 {
     bool hasController = false;
@@ -1391,8 +1408,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         InputAssignment *ia = action ? &action->input : NULL;
 
         const ImGuiStyle& style = ImGui::GetStyle();
-        float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
-        ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
 
         ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
         ImGui::SeparatorText(title);
@@ -1425,6 +1440,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             float calibratedVal = NodeJoystick::TransformAxisValue(&pin->context, rawVal);
             if(action->invert) calibratedVal = -calibratedVal;
 
+            const ImVec2 ctrlSize = FitDisplays(0.0f);
             switch(axis) {
                 case CONFIGURE_PITCH:
                     DrawADI(ctrlSize, calibratedVal, 0.0f, 0.0f);
@@ -1442,7 +1458,10 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             ImGui::SameLine();
             NodeJoystick::TransferFunctionEditor(ctrlSize, "Calibration", &pin->context, rawVal, false);
         } else {
+            const float side = FitDisplays(0.0f).x;
+            size = ImVec2(side * 2.0f + style.ItemSpacing.x, side);
             ImGui::Dummy(size);
+
             const ImGuiStyle& style = ImGui::GetStyle();
             ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
 
@@ -1472,8 +1491,6 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
 
     auto configureCamera = [this, &nodes](ImVec2 size, const char *title, const char *axisDetectText, const char *hatPinName, const char *altPinName) {
         const ImGuiStyle& style = ImGui::GetStyle();
-        float ctrlWidth = (size.x - style.ItemSpacing.x) / 2.0f;
-        ImVec2 ctrlSize(ctrlWidth, ctrlWidth);
 
         auto action = GetLegacyAction(hatPinName);
         InputAssignment *iaHat = action ? &action->input : NULL;
@@ -1485,6 +1502,7 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
         ImGui::PopFont();
         if(iaHat && iaHat->IsAssigned()) {
             HatAssignment &ha = iaHat->As<HatAssignment>();
+            const ImVec2 ctrlSize = FitDisplays(ImGui::GetFrameHeightWithSpacing());
             ImGui::BeginGroup();
             if(ImGui::Button("Reset camera configuration")) {
                 detector.Reset(nodes);
@@ -1560,7 +1578,10 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                 }
             }
         } else {
+            const float side = FitDisplays(0.0f).x;
+            size = ImVec2(side * 2.0f + style.ItemSpacing.x, side);
             ImGui::Dummy(size);
+
             const ImGuiStyle& style = ImGui::GetStyle();
             ImGui::PushFont(NULL, style.FontSizeBase * 2.0f);
 
