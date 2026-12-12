@@ -281,6 +281,7 @@ void InputDetector::Reset() {
     detectedAxis.reset();
     bestCandidate.Reset();
     axisRanges.clear();
+    previous.clear();
 
     // Take a fresh baseline from the current stick positions
     for (Node *node : nodes) {
@@ -288,6 +289,12 @@ void InputDetector::Reset() {
         if (!jsnode || !jsnode->IsAttached()) continue;
 
         auto state = jsnode->GetJoystick()->GetState();
+
+        auto &snap = previous[jsnode];
+        snap.buttons.assign(state->btns.begin(), state->btns.end());
+        snap.buttonHats.assign(state->hats.begin(), state->hats.end());
+        snap.hats = snap.buttonHats;
+
         auto &ranges = axisRanges[jsnode];
         for (auto val : state->axis)
             ranges.emplace_back(val);
@@ -310,40 +317,36 @@ std::optional<ButtonAssignment> InputDetector::DetectButton()
 {
     if(detectedButton) return detectedButton;
 
-    for(Node *node: nodes) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-        if(jsnode && jsnode->IsAttached()) {
-            jsnode->enabled = true;
-            Joystick *joy = jsnode->GetJoystick();
-            assert(joy);
-            auto jstate = joy->GetState();
-            int idx = 0;
-            // Check normal buttons first
-            for(auto val: jstate->btns) {
-                if(val) {
-                    detectedButton = {jsnode, idx};
-                    return detectedButton;
-                }
-                idx++;
+    for(auto &[jsnode, snap] : previous) {
+        if(!jsnode->IsAttached()) continue;
+
+        jsnode->enabled = true;
+        auto jstate = jsnode->GetJoystick()->GetState();
+
+        for(size_t i = 0; i < snap.buttons.size() && i < jstate->btns.size(); ++i) {
+            const bool pressed = jstate->btns[i];
+            const bool wasPressed = snap.buttons[i];
+            snap.buttons[i] = pressed;
+
+            if (pressed && !wasPressed) {
+                detectedButton = ButtonAssignment{jsnode, static_cast<int>(i)};
+                return detectedButton;
             }
+        }
 
-            // Check hat buttons next. We don't allow diagonals
-            static constexpr Pin::hat directions[] = {
-                Pin::hat::UP,
-                Pin::hat::DOWN,
-                Pin::hat::LEFT,
-                Pin::hat::RIGHT
-            };
+        for(size_t i = 0; i < snap.buttonHats.size() && i < jstate->hats.size(); ++i) {
+            const Pin::hat val = jstate->hats[i];
+            const Pin::hat old = snap.buttonHats[i];
+            snap.buttonHats[i] = val;
 
-            idx = 0;
-            for(auto val: jstate->hats) {
-                for(Pin::hat direction: directions) {
-                    if(val == direction) {
-                        detectedButton = ButtonAssignment{ jsnode, ButtonAssignment::HatButton{idx, direction}};
-                        return detectedButton;
-                    }
-                }
-                idx++;
+            // Diagonals are not allowed
+            const bool cardinal = val == Pin::hat::UP || val == Pin::hat::DOWN
+                               || val == Pin::hat::LEFT || val == Pin::hat::RIGHT;
+
+            if (cardinal && old == Pin::hat::CENTERED) {
+                detectedButton = ButtonAssignment{
+                    jsnode, ButtonAssignment::HatButton{static_cast<int>(i), val}};
+                return detectedButton;
             }
         }
     }
@@ -355,20 +358,20 @@ std::optional<HatAssignment> InputDetector::DetectHat()
 {
     if(detectedHat) return detectedHat;
 
-    for(Node *node: nodes) {
-        NodeJoystick *jsnode = dynamic_cast<NodeJoystick*>(node);
-        if(jsnode && jsnode->IsAttached()) {
-            jsnode->enabled = true;
-            Joystick *joy = jsnode->GetJoystick();
-            assert(joy);
-            auto jstate = joy->GetState();
-            int idx = 0;
-            for(auto val: jstate->hats) {
-                if(val != Pin::hat::CENTERED) {
-                    detectedHat = {jsnode, idx, false};
-                    return detectedHat;
-                }
-                idx++;
+    for(auto &[jsnode, snap] : previous) {
+        if(!jsnode->IsAttached()) continue;
+
+        jsnode->enabled = true;
+        auto jstate = jsnode->GetJoystick()->GetState();
+
+        for(size_t i = 0; i < snap.hats.size() && i < jstate->hats.size(); ++i) {
+            const Pin::hat val = jstate->hats[i];
+            const Pin::hat old = snap.hats[i];
+            snap.hats[i] = val;
+
+            if(val != Pin::hat::CENTERED && old == Pin::hat::CENTERED) {
+                detectedHat = HatAssignment{jsnode, static_cast<int>(i), false};
+                return detectedHat;
             }
         }
     }

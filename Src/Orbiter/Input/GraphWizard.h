@@ -79,6 +79,14 @@ class InputDetector {
         bool Found() const { return found; }
     };
 
+    // Used ignore buttons that stay pressed
+    struct Snapshot {
+        std::vector<bool> buttons;
+        std::vector<Pin::hat> buttonHats;
+        std::vector<Pin::hat> hats;
+    };
+
+    std::unordered_map<NodeJoystick *, Snapshot> previous;
     std::vector<Node *> nodes;
     std::unordered_map<NodeJoystick *, std::vector<AxisRange>> axisRanges;
     std::optional<ButtonAssignment> detectedButton;
