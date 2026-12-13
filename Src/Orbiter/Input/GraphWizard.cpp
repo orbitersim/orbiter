@@ -16,6 +16,7 @@
 #include "IconsFontAwesome6.h"
 #include "Keymap.h"
 #include "Orbiter.h"
+#include "GraphWizardConflicts.h"
 
 #include <chrono>
 #include <imgui.h>
@@ -33,6 +34,24 @@
 extern TimeData td;
 extern Orbiter *g_pOrbiter;
 static ImGuiID assignActiveId;
+
+static std::string ActionName(ControllerGraph *graph, const WizardConfig::ActionBinding &b)
+{
+    std::string name = graph->GetActionNode(b.nodeType)->name;
+    for (auto &action : graph->GetActionsMap()[b.nodeType])
+        if (action.internalname == b.pinName)
+            return name + " / " + action.displayname;
+    return name + " / " + b.pinName;
+}
+
+static void ConflictIcon(const std::string &text)
+{
+    if (text.empty()) return;
+    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.0f, 1.0f), ICON_FA_TRIANGLE_EXCLAMATION);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", text.c_str());
+    ImGui::SameLine();
+}
 
 void AxisAssignment::ToJSON(crude_json::value &out) {
     out["axis"]       = std::to_string(axis);
@@ -1023,6 +1042,9 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
 
             // Assignment
             ImGui::TableSetColumnIndex(3);
+            auto namer = [graph](const WizardConfig::ActionBinding &b) { return ActionName(graph, b); };
+            ConflictIcon(WizardConflicts::Describe(wcfg, binding.input, namer));
+
             switch(pinType) {
                 case Pin::type::Button:
                 case Pin::type::ButtonPressed:
@@ -1134,6 +1156,8 @@ void GraphWizard::DrawKeyBindings(ControllerGraph *graph)
 
             // Button
             ImGui::TableSetColumnIndex(2);
+            auto namer = [graph](const WizardConfig::ActionBinding &b) { return ActionName(graph, b); };
+            ConflictIcon(WizardConflicts::Describe(wcfg, keybind.input, namer));
             AssignButton("##Button", keybind.input);
 
             // Hold
