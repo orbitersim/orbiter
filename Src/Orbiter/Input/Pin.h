@@ -75,9 +75,9 @@ public:
     bool newPin = false;  // "New" pin used to dynamically add pins to a node
 
     struct Context {
-        float deadzone = 0.0f;
+        float deadzone = 0.05f;
         float saturation = 1.0f;
-        bool rescale = false;
+        bool rescale = false; // Remaps from [-1;1] to [0;1], mainly for gamepad triggers that return -1 when released
     } context;
 
     std::list<Pin *> inputs;
