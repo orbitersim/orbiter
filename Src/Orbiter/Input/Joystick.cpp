@@ -47,6 +47,8 @@ Joystick::Joystick(uint32_t idjoy) {
 
     SDL_GUID sguid = SDL_GetJoystickGUID(js);
     guid = std::string(reinterpret_cast<const char*>(sguid.data), sizeof(sguid.data));
+
+    UpdateState();
 }
 Joystick::~Joystick() {
     if(joy) SDL_CloseJoystick((SDL_Joystick *)joy);
