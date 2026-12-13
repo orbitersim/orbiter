@@ -9,8 +9,8 @@
 #include <imgui_node_editor.h>
 #include <functional>
 #include "crude_json.h"
-#include "NodeKeyBinds.h"
-#include "NodeCustomActionGroup.h"
+#include "Node/NodeKeyBinds.h"
+#include "Node/NodeCustomActionGroup.h"
 #include "GraphWizard.h"
 
 namespace ed = ax::NodeEditor;

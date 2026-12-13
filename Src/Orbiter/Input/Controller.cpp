@@ -5,7 +5,6 @@
 #include "Orbiter.h"
 #include "Config.h"
 #include "Graph.h"
-#include "NodeCamera.h"
 #define SDL_DISABLE_OLD_NAMES
 #include <SDL3/SDL.h>
 

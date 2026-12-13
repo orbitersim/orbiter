@@ -6,20 +6,23 @@ target_sources(Orbiter PRIVATE
     Icon.cpp
     Joystick.cpp
     Node.cpp
-    NodeCamera.cpp
-    NodeCustomActionGroup.cpp
-    NodeDLatch.cpp
-    NodeFilter.cpp
-    NodeHat2Buttons.cpp
-    NodeHUDCtl.cpp
-    NodeInvert.cpp
-    NodeJoystick.cpp
-    NodeKeyBinds.cpp
-    NodeLegacyControls.cpp
-    NodeModSelector.cpp
-    NodeRCSMode.cpp
-    NodeRCSPrograms.cpp
-    NodeSequence.cpp
-    NodeTimeAccel.cpp
+    "Node/NodeCamera.cpp"
+    "Node/NodeCustomActionGroup.cpp"
+    "Node/NodeDLatch.cpp"
+    "Node/NodeFilter.cpp"
+    "Node/NodeHat2Buttons.cpp"
+    "Node/NodeHUDCtl.cpp"
+    "Node/NodeInvert.cpp"
+    "Node/NodeJoystick.cpp"
+    "Node/NodeKeyBinds.cpp"
+    "Node/NodeLegacyControls.cpp"
+    "Node/NodeModSelector.cpp"
+    "Node/NodeRCSMode.cpp"
+    "Node/NodeRCSPrograms.cpp"
+    "Node/NodeSequence.cpp"
+    "Node/NodeTimeAccel.cpp"
     Pin.cpp
+)
+target_include_directories(Orbiter PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
 )

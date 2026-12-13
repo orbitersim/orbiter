@@ -12,8 +12,8 @@
 #include <variant>
 
 #include "Pin.h"
-#include "NodeKeyBinds.h"
-#include "NodeJoystick.h"
+#include "Node/NodeKeyBinds.h"
+#include "Node/NodeJoystick.h"
 
 //class NodeJoystick;
 class Node;

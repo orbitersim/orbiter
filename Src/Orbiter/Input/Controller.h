@@ -8,7 +8,7 @@
 #include <windows.h>
 #include "OrbiterSDK.h"
 #include "Vessel.h"
-#include "NodeCustomActionGroup.h"
+#include "Node/NodeCustomActionGroup.h"
 
 class ControllerGraph;
 class NodeLegacyControls;
