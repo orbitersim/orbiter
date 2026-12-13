@@ -43,7 +43,7 @@ void InputController::GlobalInit()
     dlgWizard = std::make_unique<DlgWizard>();
     dlgEditor = std::make_unique<DlgEditor>();
     ControllerGraph::GlobalInit();
-    graph = new ControllerGraph();
+    graph = std::make_unique<ControllerGraph>();
 
     m_cmdWizard = oapiRegisterCustomCmd((char*)"Joystick configuration wizard", (char*)"Joystick configuration wizard", OpenWizardClbk, dlgWizard.get());
     m_cmdEditor = oapiRegisterCustomCmd((char*)"Joystick expert configuration", (char*)"Joystick expert configuration", OpenEditorClbk, dlgEditor.get());
@@ -54,7 +54,9 @@ void InputController::GlobalExit()
 {
     dlgWizard.reset();
     dlgEditor.reset();
-    delete graph;
+    graph.reset();
+    vesselActionGroups.clear();
+    currentVessel = NULL;
 }
 
 void InputController::GetJoystickCtrl(float ctrl[15])
@@ -133,7 +135,21 @@ ACTIONGROUP_HANDLE InputController::RegisterActionGroup(const char *stablename, 
 
 void InputController::UnregisterActionGroup(ACTIONGROUP_HANDLE h)
 {
-    // figure out what we should do
+    NodeCustomActionGroup *ag = (NodeCustomActionGroup *)h;
+    if (!graph || !ag) return;
+
+    bool active = false;
+    for (auto it = vesselActionGroups.begin(); it != vesselActionGroups.end(); ) {
+        if (it->second.actionGroup == ag) {
+            active |= it->first == currentVessel;
+            it = vesselActionGroups.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    if (active)
+        ag->SetAction(NULL, NULL);
 }
 
 void InputController::SubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel, CbAction cbAction, void *context)
@@ -141,14 +157,31 @@ void InputController::SubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel,
     NodeCustomActionGroup *ag = (NodeCustomActionGroup *)h;
     ActionContext ac{cbAction, context, ag};
     vesselActionGroups.emplace(vessel, ac);
+
+    // FocusChanged won't be called for a vessel that already has focus
+    if (vessel == currentVessel) {
+        ag->SetAction(cbAction, context);
+    }
 }
 void InputController::UnsubscribeActionGroup(ACTIONGROUP_HANDLE h, Vessel *vessel)
 {
     NodeCustomActionGroup *ag = (NodeCustomActionGroup *)h;
-    ActionContext ac{ag->vesselAction, ag->vesselContext, ag};
+    bool found = false;
 
-    auto [first, last] = vesselActionGroups.equal_range(vessel);
-    vesselActionGroups.erase(first, last);
+    auto [it, last] = vesselActionGroups.equal_range(vessel);
+    while (it != last) {
+        if (it->second.actionGroup == ag) {
+            it = vesselActionGroups.erase(it);
+            found = true;
+        } else {
+            ++it;
+        }
+    }
+
+    // Unhook the vessel if it's currently used
+    if (found && vessel == currentVessel) {
+        ag->SetAction(NULL, NULL);
+    }
 }
 
 

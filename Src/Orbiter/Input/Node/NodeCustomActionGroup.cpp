@@ -40,6 +40,8 @@ bool NodeCustomActionGroup::AddCustomAction(const ActionDesc *desc) {
 
 void NodeCustomActionGroup::ReconcileDesc(ActionDesc *desc)
 {
+    ActionDesc *backup = desc;
+
     // Update the names if they changed since the last save (e.g. locale change)
     for(; desc->name; ++desc) {
         auto it = std::find_if(actions.begin(), actions.end(), [&](const NodeAction &a) { return a.id == desc->id; });
@@ -50,6 +52,7 @@ void NodeCustomActionGroup::ReconcileDesc(ActionDesc *desc)
         it->pin.displayname = desc->name;
     }
 
+    desc = backup;
     // Add potentially new actions added since the last save
     for(; desc->name; ++desc) {
         auto it = std::find_if(actions.begin(), actions.end(), [&](const NodeAction &a) { return a.id == desc->id; });

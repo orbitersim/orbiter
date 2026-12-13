@@ -9,8 +9,8 @@
 #include "OrbiterSDK.h"
 #include "Vessel.h"
 #include "Node/NodeCustomActionGroup.h"
+#include "Graph.h"
 
-class ControllerGraph;
 class NodeLegacyControls;
 
 class DlgWizard : public ImGuiDialog
@@ -28,7 +28,7 @@ public:
 };
 
 class InputController {
-    static inline ControllerGraph *graph;
+    static inline std::unique_ptr<ControllerGraph> graph;
     static inline DWORD m_cmdWizard;
     static inline DWORD m_cmdEditor;
     
@@ -50,7 +50,7 @@ public:
     static void GlobalInit();
     static void GlobalExit();
     static void GetJoystickCtrl(float ctrl[15]);
-    static ControllerGraph *GetGraph() { return graph; }
+    static ControllerGraph *GetGraph() { return graph.get(); }
     static void ScanControllers();
     static ACTIONGROUP_HANDLE RegisterActionGroup(const char *stablename, const char *name, ActionDesc *actionDesc);
     static void UnregisterActionGroup(ACTIONGROUP_HANDLE);
