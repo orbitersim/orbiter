@@ -825,7 +825,13 @@ void ControllerGraph::Reset()
     links.clear();
     linkidgen = 1;
 
-    // FIXME: reset nodeidgen to the minimun value possible given the remaining nodes
+    // Reset node ids just above the highest one still in use.
+    nodeidgen = 1;
+    for(auto &node: nodes) {
+        if(node->id >= nodeidgen) {
+            nodeidgen = node->id + 1;
+        }
+    }
 }
 
 bool ControllerGraph::Load(const char *path)

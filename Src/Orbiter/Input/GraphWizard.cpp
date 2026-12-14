@@ -2144,16 +2144,7 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
             }
 
             // Delete keybind Node if no keybinds defined
-            if(IsNodeType<NodeKeyBinds>(node.get())) {
-                if(node->inputs.size() == 0) {
-                    graph->DeleteNode(node.get());
-                    keepgoing = true;
-                    break;
-                }
-            }
-
-            // Delete inverter Node if not used
-            if(IsNodeType<NodeInvert>(node.get())) {
+            if(IsNodeType<NodeKeyBinds, NodeInvert>(node.get())) {
                 if(node->inputs.size() == 0) {
                     graph->DeleteNode(node.get());
                     keepgoing = true;
