@@ -524,6 +524,8 @@ void DialogManager::InitImGui()
 	ImGui::CreateContext();
 	ImPlot::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
+	// Ensure viewports remain owned by the main window
+	io.ConfigViewportsNoDefaultParent = false;
 	// Viewports don't play nice when in full screen mode
 	if(!pOrbiter->IsFullscreen())
 		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
