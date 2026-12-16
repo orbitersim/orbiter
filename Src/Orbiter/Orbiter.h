@@ -167,11 +167,11 @@ public:
 	inline DialogManager *DlgMgr() const { return pDlgMgr; }
 	inline orbiter::LaunchpadDialog *Launchpad() const { return m_pLaunchpad; }
 	inline State*  PState() const { return pState; }
-	inline bool    IsActive() const { return bActive; } // temporary
 	inline bool    IsRunning() const { return bRunning; }
 	inline bool    UseStencil() const { return bUseStencil; }
 	inline void    SetFastExit (bool fexit) { bFastExit = fexit; }
 	inline bool    UseHtmlInline() { return (pConfig->CfgDebugPrm.bHtmlScnDesc == 1 || pConfig->CfgDebugPrm.bHtmlScnDesc == 2 && !bWINEenv); }
+	bool IsActive() const;
 
 	// memory monitor
 	MemStat *memstat;

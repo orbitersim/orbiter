@@ -402,6 +402,10 @@ Orbiter::~Orbiter ()
 	CloseApp ();
 }
 
+bool Orbiter::IsActive() const {
+	return bActive || OrbiterHasFocus();
+}
+
 //-----------------------------------------------------------------------------
 // Name: Create()
 // Desc: This method selects a D3D device
@@ -1072,12 +1076,14 @@ INT Orbiter::Run ()
 			}
 		} else {
 			if (bSession) {
-				if (bAllowInput) bActive = true, bAllowInput = false;
 				if (BeginTimeStep (bRunning)) {
 					UpdateWorld();
 					EndTimeStep (bRunning);
 					if (bVisible) {
-						if (bActive || OrbiterHasFocus()) UserInput ();
+						if (IsActive() || bAllowInput) {
+							UserInput ();
+							bAllowInput = false;
+						}
 						bRenderOnce = TRUE;
 					}
 					if (bRunning && bCapture) {
@@ -1109,12 +1115,14 @@ INT Orbiter::Run ()
 void Orbiter::SingleFrame ()
 {
 	if (bSession) {
-		if (bAllowInput) bActive = true, bAllowInput = false;
 		if (BeginTimeStep (bRunning)) {
 			UpdateWorld();
 			EndTimeStep (bRunning);
 			if (bVisible) {
-				if (bActive || OrbiterHasFocus()) UserInput ();
+				if (IsActive() || bAllowInput) {
+					UserInput ();
+					bAllowInput = false;
+				}
 				Render3DEnvironment();
 			}
 		}
