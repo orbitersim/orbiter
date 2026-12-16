@@ -3,8 +3,9 @@
 
 extern Vessel *g_focusobj;
 
-void NodeAirfoils::RegisterPins()
+void NodeAFCtl::RegisterPins()
 {
+    RegisterPinWithDefault("Select", select, true);
     RegisterPin("Elevator", elevator);
     RegisterPin("Rudder", rudder);
     RegisterPin("Aileron", aileron);
@@ -17,9 +18,9 @@ void NodeAirfoils::RegisterPins()
     RegisterPin("Rudder Trim Right", rudderTrimRight);
 }
 
-void NodeAirfoils::UpdateOutputs(bool dryrun)
+void NodeAFCtl::UpdateOutputs(bool dryrun)
 {
-    if(dryrun) return;
+    if(dryrun || !select) return;
 
     if(elevTrimUp)      g_focusobj->IncTrim(AIRCTRL_ELEVATORTRIM);
     if(elevTrimDown)    g_focusobj->DecTrim(AIRCTRL_ELEVATORTRIM);
@@ -27,12 +28,30 @@ void NodeAirfoils::UpdateOutputs(bool dryrun)
     if(rudderTrimLeft)  g_focusobj->DecTrim(AIRCTRL_RUDDERTRIM);
 }
 
-void NodeAirfoils::AddAFCtrl(float ctrl[6])
+void NodeAFCtl::AddAFCtrl(float ctrl[6])
 {
+    if(!select) return;
+
     ctrl[AIRCTRL_ELEVATOR] += elevator;
     ctrl[AIRCTRL_RUDDER]   += rudder;
     ctrl[AIRCTRL_AILERON]  += aileron;
     ctrl[AIRCTRL_FLAP]     += flap;
     ctrl[AIRCTRL_ELEVATORTRIM] += elevTrim;
     ctrl[AIRCTRL_RUDDERTRIM]   += rudderTrim;
+}
+
+void NodeAFMode::RegisterPins()
+{
+    RegisterPin("Elevator", elevator);
+    RegisterPin("Rudder", rudder);
+    RegisterPin("Aileron", aileron);
+}
+
+void NodeAFMode::UpdateOutputs(bool dryrun)
+{
+    int ctrlsurfmode = g_focusobj->GetADCtrlMode();
+
+    elevator = (ctrlsurfmode & 1) != 0;
+    rudder   = (ctrlsurfmode & 2) != 0;
+    aileron  = (ctrlsurfmode & 4) != 0;
 }

@@ -9,6 +9,7 @@ class NodeThrusters : public Node, public IThrusters
 public:
     DECLARE_NODE_TRAITS(NodeThrusters, "Thrusters")
 
+    InputPin<Pin::type::Button> select;
     InputPin<Pin::type::Axis> mainretro;
     InputPin<Pin::type::Axis> hover;
     InputPin<Pin::type::Axis> pitch;

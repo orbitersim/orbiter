@@ -2,13 +2,14 @@
 
 #include "Node.h"
 
-DECLARE_ACTION_NODE(NodeAirfoils)
+DECLARE_ACTION_NODE(NodeAFCtl)
 
-class NodeAirfoils : public Node, public IAirfoil
+class NodeAFCtl : public Node, public IAirfoil
 {
 public:
-    DECLARE_NODE_TRAITS(NodeAirfoils, "Control surfaces")
+    DECLARE_NODE_TRAITS(NodeAFCtl, "Control surfaces")
 
+    InputPin<Pin::type::Button> select;
     InputPin<Pin::type::Axis> elevator;
     InputPin<Pin::type::Axis> rudder;
     InputPin<Pin::type::Axis> aileron;
@@ -23,4 +24,19 @@ public:
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
     void AddAFCtrl(float ctrl[6]) override;
+};
+
+DECLARE_MODE_NODE(NodeAFMode)
+
+class NodeAFMode : public Node
+{
+public:
+    DECLARE_NODE_TRAITS(NodeAFMode, "AF mode")
+
+    OutputPin<Pin::type::Button> elevator;
+    OutputPin<Pin::type::Button> rudder;
+    OutputPin<Pin::type::Button> aileron;
+
+    void RegisterPins() override;
+    void UpdateOutputs(bool dryrun) override;
 };

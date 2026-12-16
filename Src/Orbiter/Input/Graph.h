@@ -32,13 +32,12 @@ public:
     struct NodeInfo {
         std::function<Node *()> maker;
         std::function<const char *()> name;
-        bool isAction;
-        bool isCustom;
+        NodeRole role;
     };
     std::map<std::string, NodeInfo> types;
 
     template <typename T> void Register() {
-        types[NodeTraits<T>::TypeName]={[]()->Node * { return new T(); }, []() -> const char * { return T::GetDisplayName(); }, NodeTraits<T>::IsAction, NodeTraits<T>::IsCustom};
+        types[NodeTraits<T>::TypeName]={[]()->Node * { return new T(); }, []() -> const char * { return T::GetDisplayName(); }, NodeTraits<T>::Role };
     }
 
     Node *MakeNode(const char *type) {

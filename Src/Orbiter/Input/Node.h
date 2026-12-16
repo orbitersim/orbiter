@@ -10,35 +10,47 @@
 #define RegisterPin(name, var) RegisterPinInternal(#var, name, var)
 #define RegisterPinWithDefault(name, var, def) RegisterPinInternal(#var, name, var, def)
 
+enum class NodeRole {
+    Default,
+    Action,
+    CustomAction,
+    Mode
+};
+
 #define DECLARE_ACTION_NODE(T) \
     class T; \
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
-        static constexpr bool IsAction = true; \
-        static constexpr bool IsCustom = false; \
+        static constexpr NodeRole Role = NodeRole::Action; \
+    };
+
+#define DECLARE_MODE_NODE(T) \
+    class T; \
+    template <> struct NodeTraits<T> { \
+        static constexpr const char* TypeName = #T; \
+        static constexpr NodeRole Role = NodeRole::Mode; \
     };
 
 #define DECLARE_CUSTOMACTION_NODE(T) \
     class T; \
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
-        static constexpr bool IsAction = true; \
-        static constexpr bool IsCustom = true; \
+        static constexpr NodeRole Role = NodeRole::CustomAction; \
     };
 
 #define DECLARE_NODE(T) \
     class T; \
     template <> struct NodeTraits<T> { \
         static constexpr const char* TypeName = #T; \
-        static constexpr bool IsAction = false; \
-        static constexpr bool IsCustom = false; \
+        static constexpr NodeRole Role = NodeRole::Default; \
     };
 
 #define DECLARE_NODE_TRAITS(T, DISPLAY_NAME) \
     T():Node(GetDisplayName()) {} \
     const char* GetTypeName() const override { return NodeTraits<T>::TypeName; } \
-    bool IsAction() const override { return NodeTraits<T>::IsAction; } \
-    bool IsCustom() const override { return NodeTraits<T>::IsCustom; } \
+    bool IsAction() const override { return NodeTraits<T>::Role == NodeRole::Action || NodeTraits<T>::Role == NodeRole::CustomAction; } \
+    bool IsCustom() const override { return NodeTraits<T>::Role == NodeRole::CustomAction; } \
+    bool IsMode() const override { return NodeTraits<T>::Role == NodeRole::Mode; } \
     static const char *GetDisplayName() { return DISPLAY_NAME; }
 
 template <typename T>
@@ -151,10 +163,12 @@ public:
     virtual void Draw(std::function<bool(const Pin *)> filter);
     virtual void UpdateOutputs(bool dryrun) = 0;
 
-    // Serialization
     virtual const char* GetTypeName() const = 0;
     virtual bool IsAction() const = 0;
     virtual bool IsCustom() const = 0;
+    virtual bool IsMode() const = 0;
+
+    // Serialization
     virtual void ToJSON(crude_json::value &out);
     virtual void InitFromJSON(const crude_json::value &in);
     const crude_json::value *jsonTemplate = NULL;

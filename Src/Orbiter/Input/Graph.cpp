@@ -287,6 +287,20 @@ void ControllerGraph::DrawEditor()
         ImGui::EndAnimatedCombo();
     }
 
+    ImGui::SameLine();
+	ImGui::SetNextItemWidth(160.0f);
+	if(ImGui::BeginAnimatedCombo("##modes", ICON_FA_SLIDERS" Modes", ImGuiComboFlags_HeightLargest)) {
+        for(auto &n: nodes) {
+            if(n->IsMode()) {
+                if(ImGui::Checkbox(n->name.c_str(), &n->enabled)) {
+                    // Don't take into account for free room checks
+                    if(!n->enabled) n->placed = false;
+                }
+            }
+        }
+        ImGui::EndAnimatedCombo();
+    }
+
     ImGui::Separator();
 
     ed::Begin("My Editor", ImVec2(0.0, 0.0f));
@@ -484,7 +498,8 @@ void ControllerGraph::DrawEditor()
 
         for(auto &ni: nodeFactory.types) {
             const std::string &name = ni.first;
-            if(!ni.second.isAction && name != NodeTraits<NodeJoystick>::TypeName) {
+            NodeRole role = ni.second.role;
+            if(role == NodeRole::Default && name != NodeTraits<NodeJoystick>::TypeName) {
                 if(ImGui::MenuItem(ni.second.name())) {
                     node = ni.second.maker();
                     node->InitDefault(nodeidgen++);
@@ -744,12 +759,12 @@ Node *ControllerGraph::GetNodeFromId(int id) const
     return NULL;
 }
 
-// Action nodes always exist. Create the ones missing from the JSON file.
+// Action/Mode nodes always exist. Create the ones missing from the JSON file.
 void ControllerGraph::CreateActionNodes()
 {
     for(auto &nodeinfo: nodeFactory.types) {
         NodeFactory::NodeInfo ni = nodeinfo.second;
-        if(ni.isAction && !ni.isCustom && !HasActionNode(nodeinfo.first)) {
+        if((ni.role == NodeRole::Action || ni.role == NodeRole::Mode) && !HasActionNode(nodeinfo.first)) {
             Node *node = ni.maker();
             node->InitDefault(nodeidgen++);
             node->enabled = false;
@@ -816,7 +831,7 @@ void ControllerGraph::Reset()
     m_Context = ed::CreateEditor(&config);
     ed::SetCurrentEditor(m_Context);
 
-    // Remove Nodes that are neither NodeJoysticks, NodeCustomActionGroup or action nodes
+    // Remove Nodes that are neither NodeJoysticks, NodeCustomActionGroup or action/mode nodes
     nodes.erase(
         std::remove_if(nodes.begin(), nodes.end(),
             [this](const std::unique_ptr<Node>& node) {
@@ -826,7 +841,7 @@ void ControllerGraph::Reset()
                     return false;
 
                 auto it = nodeFactory.types.find(node->GetTypeName());
-                return it == nodeFactory.types.end() || !it->second.isAction;
+                return it == nodeFactory.types.end() || !(it->second.role == NodeRole::Action || it->second.role == NodeRole::Mode);
             }),
         nodes.end()
     );
@@ -935,6 +950,7 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeRCSPrograms>();
     nodeFactory.Register<NodeModSelector>();
     nodeFactory.Register<NodeTimeAccel>();
+    nodeFactory.Register<NodeRCSCtl>();
     nodeFactory.Register<NodeRCSMode>();
     nodeFactory.Register<NodeKeyBinds>();
     nodeFactory.Register<NodeHat2Buttons>();
@@ -945,5 +961,6 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeInvert>();
     nodeFactory.Register<NodeSplitter>();
     nodeFactory.Register<NodeThrusters>();
-    nodeFactory.Register<NodeAirfoils>();
+    nodeFactory.Register<NodeAFCtl>();
+    nodeFactory.Register<NodeAFMode>();
 }

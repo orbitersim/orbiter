@@ -969,6 +969,7 @@ public:
 	// return/toggle/set attitude thruster mode (0=disable, 1=rot, 2=lin)
 
 	DWORD ToggleADCtrlMode ();
+	int GetADCtrlMode () { return ctrlsurfmode; }
 	void SetADCtrlMode (DWORD mode, bool fromstream = false);
 	// connect/disconnect user input to aerodynamic control surfaces
 

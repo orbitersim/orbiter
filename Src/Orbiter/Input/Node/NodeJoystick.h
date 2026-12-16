@@ -31,9 +31,8 @@ public:
     static float TransformAxisValue(Pin::Context *ctx, float f);
 
     const char* GetTypeName() const override { return NodeTraits<NodeJoystick>::TypeName; }
-    bool IsAction() const override { return NodeTraits<NodeJoystick>::IsAction; }
-    bool IsCustom() const override { return NodeTraits<NodeJoystick>::IsCustom; }
+    bool IsAction() const override { return false; }
+    bool IsCustom() const override { return false; }
+    bool IsMode() const override { return false; }
     static const char* GetDisplayName() { return "Controller"; }
-
 };
-

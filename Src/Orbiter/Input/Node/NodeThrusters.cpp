@@ -8,6 +8,7 @@ extern TimeData td;
 
 void NodeThrusters::RegisterPins()
 {
+    RegisterPinWithDefault("Select", select, true);
     RegisterPin("Main/retro", mainretro);
     RegisterPin("Hover", hover);
     RegisterPin("Pitch", pitch);
@@ -28,7 +29,7 @@ void NodeThrusters::RegisterPins()
 
 void NodeThrusters::UpdateOutputs(bool dryrun)
 {
-    if(dryrun) return;
+    if(dryrun || !select) return;
 
     if(incMainThrust)   g_focusobj->IncMainRetroLevel( 0.2 * td.SimDT);
     if(decMainThrust)   g_focusobj->IncMainRetroLevel(-0.2 * td.SimDT);
@@ -42,6 +43,8 @@ void NodeThrusters::UpdateOutputs(bool dryrun)
 
 void NodeThrusters::AddThrustersCtrl(float ctrl[15])
 {
+    if(!select) return;
+
     auto pos = [](float f) { return f > 0.0f ?  f : 0.0f; };
     auto neg = [](float f) { return f < 0.0f ? -f : 0.0f; };
 

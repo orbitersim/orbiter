@@ -37,4 +37,5 @@ public:
     static const char *GetDisplayName() { return "Custom action group"; }
     bool IsAction() const override { return true; }
     bool IsCustom() const override { return true; }
+    bool IsMode() const override { return false; }
 };

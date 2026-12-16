@@ -3,18 +3,16 @@
 
 extern Vessel *g_focusobj;
 
-void NodeRCSMode::RegisterPins()
+void NodeRCSCtl::RegisterPins()
 {
     RegisterPinWithDefault("Select", select, true);
     RegisterPin("Translation", translation);
     RegisterPin("Rotation", rotation);
     RegisterPin("Off", off);
     RegisterPin("Toggle rotation/translation", toggle);
-    RegisterPin("Translation", outTranslation);
-    RegisterPin("Rotation", outRotation);
 }
 
-void NodeRCSMode::UpdateOutputs(bool dryrun)
+void NodeRCSCtl::UpdateOutputs(bool dryrun)
 {
     if(!select || dryrun) return;
 
@@ -22,8 +20,18 @@ void NodeRCSMode::UpdateOutputs(bool dryrun)
     if(rotation)    g_focusobj->SetAttMode(1);
     if(off)         g_focusobj->SetAttMode(0);
     if(toggle)      g_focusobj->ToggleAttMode();
+}
 
+
+void NodeRCSMode::RegisterPins()
+{
+    RegisterPin("RCS translation", translation);
+    RegisterPin("RCS rotation", rotation);
+}
+
+void NodeRCSMode::UpdateOutputs(bool dryrun)
+{
     int mode = g_focusobj->AttMode();
-    outRotation = (mode & 1) !=0;
-    outTranslation = (mode & 2) !=0;
+    rotation = (mode & 1) !=0;
+    translation = (mode & 2) !=0;
 }
