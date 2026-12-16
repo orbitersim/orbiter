@@ -6,6 +6,7 @@ target_sources(Orbiter PRIVATE
     Icon.cpp
     Joystick.cpp
     Node.cpp
+    "Node/NodeAirfoils.cpp"
     "Node/NodeCamera.cpp"
     "Node/NodeCustomActionGroup.cpp"
     "Node/NodeDLatch.cpp"
@@ -20,6 +21,8 @@ target_sources(Orbiter PRIVATE
     "Node/NodeRCSMode.cpp"
     "Node/NodeRCSPrograms.cpp"
     "Node/NodeSequence.cpp"
+    "Node/NodeSplitter.cpp"
+    "Node/NodeThrusters.cpp"
     "Node/NodeTimeAccel.cpp"
     Pin.cpp
 )

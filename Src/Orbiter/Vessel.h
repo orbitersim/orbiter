@@ -865,7 +865,7 @@ public:
 	void ClearVariableDragElements ();
 	// Remove all drag element definitions
 
-	void ApplyUserAttitudeControls (float *ctrl);
+	void ApplyUserAttitudeControls (float *ctrlKeyboard, float *ctrlJoystick, float *airfoils, float *ctrlTotal);
 	// translate user keyboard/joystick input into RCS or airfoil response (single frame)
 
 	void IncTrim (AIRCTRL_TYPE ctrl);

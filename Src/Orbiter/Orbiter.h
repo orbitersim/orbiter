@@ -405,6 +405,7 @@ private:
 	float ctrlJoystick[15];
 	float ctrlKeyboard[15];
 	float ctrlTotal[15];
+	float airfoils[6];
 
 	VOID SavePlaybackScn (const char *fname);
 

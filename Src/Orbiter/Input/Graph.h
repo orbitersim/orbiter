@@ -96,7 +96,7 @@ public:
     void Save(const char *path);
     void AttachJoystick(Joystick *joystick);
     void DetachJoystick(Joystick *joystick);
-    void GetJoystickCtrl(float ctrl[15]);
+    void GetJoystickCtrl(float ctrl[15], float airfoils[6]);
     static inline NodeFactory nodeFactory;
     static void GlobalInit();
     bool HasActionNode(const std::string &type) const;

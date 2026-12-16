@@ -359,7 +359,10 @@ Orbiter::Orbiter ()
 	simheapsize     = 0;
 
 	for (int i = 0; i < 15; i++)
-		ctrlKeyboard[i] = ctrlJoystick[i] = ctrlTotal[i] = 0.0f; // reset keyboard and joystick attitude requests
+		ctrlKeyboard[i] = ctrlJoystick[i] = 0.0f; // reset keyboard and joystick attitude requests
+
+	for (int i = 0; i < 6; i++)
+		airfoils[i] = 0.0f;
 
 	memset (simkstate, 0, 256);
 
@@ -2024,9 +2027,7 @@ HRESULT Orbiter::UserInput ()
 {
 	bool skipkbd = false;
 
-	for (int i = 0; i < 15; i++) ctrlKeyboard[i] = ctrlJoystick[i] = 0.0f; // reset keyboard and joystick attitude requests
-
-	InputController::GetJoystickCtrl(ctrlJoystick);
+	for (int i = 0; i < 15; i++) ctrlKeyboard[i] = 0.0f; // reset keyboard attitude requests
 
 	// skip keyboard if dialogs are open
 	if ((g_input && g_input->IsActive()) ||
@@ -2048,16 +2049,13 @@ HRESULT Orbiter::UserInput ()
 		if (bRunning) KbdInputImmediate_OnRunning (simkstate); // updates ctrlKeyboard
 	}
 
-	for (int i = 0; i < 15; i++) ctrlTotal[i] = ctrlKeyboard[i]; // update attitude requests
-
 	// joystick input
-	UserJoyInput (); // joystick vessel control functions, updates ctrlJoystick
-	for (int i = 0; i < 15; i++) ctrlTotal[i] += ctrlJoystick[i]; // update thrust requests
+	UserJoyInput (); // joystick vessel control functions, updates ctrlJoystick and airfoils
 
 	g_camera->UpdateMouse();
 
 	// apply manual attitude control
-	g_focusobj->ApplyUserAttitudeControls (ctrlTotal);
+	g_focusobj->ApplyUserAttitudeControls (ctrlKeyboard, ctrlJoystick, airfoils, ctrlTotal);
 
 	return S_OK;
 }
@@ -2377,16 +2375,7 @@ void Orbiter::KbdInputBuffered_OnRunning (char *kstate, uint8_t key)
 //-----------------------------------------------------------------------------
 void Orbiter::UserJoyInput ()
 {
-	InputController::GetJoystickCtrl(ctrlJoystick);
-	if(!bRunning) return;
-
-	float throttle = ctrlJoystick[THGROUP_MAIN];
-	if(throttle < 0.0f) throttle = 0.0f;
-	if (throttle != plZ4) {
-		plZ4 = throttle;
-		g_focusobj->SetThrusterGroupLevel (THGROUP_MAIN, throttle);
-		g_focusobj->SetThrusterGroupLevel (THGROUP_RETRO, 0.0);
-	}
+	InputController::GetJoystickCtrl(ctrlJoystick, airfoils);
 }
 
 bool Orbiter::MouseEvent (UINT event, DWORD state, DWORD x, DWORD y)

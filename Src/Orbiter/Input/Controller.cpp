@@ -59,12 +59,12 @@ void InputController::GlobalExit()
     currentVessel = NULL;
 }
 
-void InputController::GetJoystickCtrl(float ctrl[15])
+void InputController::GetJoystickCtrl(float ctrl[15], float airfoils[6])
 {
     SDL_UpdateJoysticks();
     ScanControllers();
     graph->Update(false);
-    graph->GetJoystickCtrl(ctrl);
+    graph->GetJoystickCtrl(ctrl, airfoils);
 }
 
 // We scan ourselves for now because we still use the Windows message loop instead of SDL event polling

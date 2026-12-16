@@ -2066,33 +2066,47 @@ void Vessel::ClearVariableDragElements ()
 
 // ==============================================================
 
-void Vessel::ApplyUserAttitudeControls (float *ctrl)
+void Vessel::ApplyUserAttitudeControls (float *ctrlKeyboard, float *ctrlJoystick, float *airfoils, float *ctrlTotal /* out */)
 {
 	if (bFRplayback) return;
-	// ignore user controls during playback 
+	// ignore user controls during playback
 
+    for(int i = 0; i < 15; i++) {
+        ctrlTotal[i] = ctrlJoystick[i];
+    }
+
+    // Add keyboard inputs taking AF/RCS modes into account
 	if (attmode) { // RCS thrusters
 		if (attmode == 1) { // rotational mode
-			IncThrusterGroupOverride (THGROUP_ATT_PITCHUP,   ctrl[THGROUP_ATT_PITCHUP]);
-			IncThrusterGroupOverride (THGROUP_ATT_PITCHDOWN, ctrl[THGROUP_ATT_PITCHDOWN]);
-			IncThrusterGroupOverride (THGROUP_ATT_YAWLEFT,   ctrl[THGROUP_ATT_YAWLEFT]);
-			IncThrusterGroupOverride (THGROUP_ATT_YAWRIGHT,  ctrl[THGROUP_ATT_YAWRIGHT]);
-			IncThrusterGroupOverride (THGROUP_ATT_BANKLEFT,  ctrl[THGROUP_ATT_BANKLEFT]);
-			IncThrusterGroupOverride (THGROUP_ATT_BANKRIGHT, ctrl[THGROUP_ATT_BANKRIGHT]);
+			ctrlTotal[THGROUP_ATT_PITCHUP]   += ctrlKeyboard[THGROUP_ATT_PITCHUP];
+			ctrlTotal[THGROUP_ATT_PITCHDOWN] += ctrlKeyboard[THGROUP_ATT_PITCHDOWN];
+			ctrlTotal[THGROUP_ATT_YAWLEFT]   += ctrlKeyboard[THGROUP_ATT_YAWLEFT];
+			ctrlTotal[THGROUP_ATT_YAWRIGHT]  += ctrlKeyboard[THGROUP_ATT_YAWRIGHT];
+			ctrlTotal[THGROUP_ATT_BANKLEFT]  += ctrlKeyboard[THGROUP_ATT_BANKLEFT];
+			ctrlTotal[THGROUP_ATT_BANKRIGHT] += ctrlKeyboard[THGROUP_ATT_BANKRIGHT];
 		} else {            // translational mode
-			IncThrusterGroupOverride (THGROUP_ATT_RIGHT,     ctrl[THGROUP_ATT_RIGHT]);
-			IncThrusterGroupOverride (THGROUP_ATT_LEFT,      ctrl[THGROUP_ATT_LEFT]);
-			IncThrusterGroupOverride (THGROUP_ATT_UP,        ctrl[THGROUP_ATT_UP]);
-			IncThrusterGroupOverride (THGROUP_ATT_DOWN,      ctrl[THGROUP_ATT_DOWN]);
-			IncThrusterGroupOverride (THGROUP_ATT_FORWARD,   ctrl[THGROUP_ATT_FORWARD]);
-			IncThrusterGroupOverride (THGROUP_ATT_BACK,      ctrl[THGROUP_ATT_BACK]);
+			ctrlTotal[THGROUP_ATT_RIGHT]   += ctrlKeyboard[THGROUP_ATT_RIGHT];
+			ctrlTotal[THGROUP_ATT_LEFT]    += ctrlKeyboard[THGROUP_ATT_LEFT];
+			ctrlTotal[THGROUP_ATT_UP]      += ctrlKeyboard[THGROUP_ATT_UP];
+			ctrlTotal[THGROUP_ATT_DOWN]    += ctrlKeyboard[THGROUP_ATT_DOWN];
+			ctrlTotal[THGROUP_ATT_FORWARD] += ctrlKeyboard[THGROUP_ATT_FORWARD];
+			ctrlTotal[THGROUP_ATT_BACK]    += ctrlKeyboard[THGROUP_ATT_BACK];
 		}
 	}
 
 	if (ctrlsurfmode) { // airfoil control surfaces
-		if (ctrlsurfmode & 1) SetControlSurfaceLevel (AIRCTRL_ELEVATOR, ctrl[THGROUP_ATT_PITCHUP]   - ctrl[THGROUP_ATT_PITCHDOWN], true);
-		if (ctrlsurfmode & 2) SetControlSurfaceLevel (AIRCTRL_RUDDER,   ctrl[THGROUP_ATT_YAWRIGHT]  - ctrl[THGROUP_ATT_YAWLEFT],   true);
-		if (ctrlsurfmode & 4) SetControlSurfaceLevel (AIRCTRL_AILERON,  ctrl[THGROUP_ATT_BANKRIGHT] - ctrl[THGROUP_ATT_BANKLEFT],  true);
+		if (ctrlsurfmode & 1) airfoils[AIRCTRL_ELEVATOR] += ctrlKeyboard[THGROUP_ATT_PITCHUP]   - ctrlKeyboard[THGROUP_ATT_PITCHDOWN];
+		if (ctrlsurfmode & 2) airfoils[AIRCTRL_RUDDER]   += ctrlKeyboard[THGROUP_ATT_YAWRIGHT]  - ctrlKeyboard[THGROUP_ATT_YAWLEFT];
+		if (ctrlsurfmode & 4) airfoils[AIRCTRL_AILERON]  += ctrlKeyboard[THGROUP_ATT_BANKRIGHT] - ctrlKeyboard[THGROUP_ATT_BANKLEFT];
+	}
+
+    for(int i = 0; i < 6; i++) {
+		SetControlSurfaceLevel((AIRCTRL_TYPE)i, std::clamp(airfoils[i], -1.0f, 1.0f), true);
+	}
+
+	for(int i = 0; i < 15; i++) {
+//        SetThrusterGroupLevel ((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
+		IncThrusterGroupOverride((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
 	}
 }
 

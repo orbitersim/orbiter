@@ -45,12 +45,15 @@ template <typename T>
 struct NodeTraits; // Intentionally undefined
 
 
-// For controllers that go through the legacy API
-// It automatically takes into account the Lin/Rot/Off RCS switch and AF control surfaces modes
-class INodeLegacyController {
+class IAirfoil {
 public:
-    virtual void AddJoystickCtrl(float ctrl[15]) = 0;
+    virtual void AddAFCtrl(float *ctrl) = 0;
 };
+class IThrusters {
+public:
+    virtual void AddThrustersCtrl(float *ctrl) = 0;
+};
+
 
 class Node {
 protected:

@@ -16,6 +16,9 @@
 #include "Node/NodeCustomActionGroup.h"
 #include "Node/NodeDLatch.h"
 #include "Node/NodeInvert.h"
+#include "Node/NodeSplitter.h"
+#include "Node/NodeThrusters.h"
+#include "Node/NodeAirfoils.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -570,18 +573,29 @@ void ControllerGraph::ArrangeNodes(float horizontalSpacing, float verticalSpacin
     ed::NavigateToContent();
 }
 
-void ControllerGraph::GetJoystickCtrl(float ctrl[15])
+void ControllerGraph::GetJoystickCtrl(float ctrl[15], float airfoils[6])
 {
-    // ctrl is cleared by Orbiter before calling this
-    // We can just add every legacy controllers outputs and clamp the result
+    for(int i = 0; i < 15; i++) {
+        ctrl[i] = 0.0f;
+    }
+    for(int i = 0; i < 6; i++) {
+        airfoils[i] = 0.0f;
+    }
+
     for(Node *n: nodesSorted) {
         if(!n->enabled) continue;
-        if(INodeLegacyController *lc = dynamic_cast<INodeLegacyController *>(n)) {
-            lc->AddJoystickCtrl(ctrl);
+        if(IThrusters *th = dynamic_cast<IThrusters *>(n)) {
+            th->AddThrustersCtrl(ctrl);
+        }
+        if(IAirfoil *af = dynamic_cast<IAirfoil *>(n)) {
+            af->AddAFCtrl(airfoils);
         }
     }
     for(int i = 0; i < 15; i++) {
         ctrl[i] = std::clamp(ctrl[i], -1.0f, 1.0f);
+    }
+    for(int i = 0; i < 6; i++) {
+        airfoils[i] = std::clamp(airfoils[i], -1.0f, 1.0f);
     }
 }
 
@@ -929,4 +943,7 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeCustomActionGroup>();
     nodeFactory.Register<NodeDLatch>();
     nodeFactory.Register<NodeInvert>();
+    nodeFactory.Register<NodeSplitter>();
+    nodeFactory.Register<NodeThrusters>();
+    nodeFactory.Register<NodeAirfoils>();
 }

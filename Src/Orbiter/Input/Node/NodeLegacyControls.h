@@ -3,7 +3,7 @@
 
 DECLARE_ACTION_NODE(NodeLegacyControls)
 
-class NodeLegacyControls : public Node, public INodeLegacyController {
+class NodeLegacyControls : public Node, public IThrusters {
     InputPin<Pin::type::Button> select;
     InputPin<Pin::type::Button> ModKey;
     InputPin<Pin::type::Axis> MainEngine;
@@ -17,6 +17,6 @@ public:
 
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
-    void AddJoystickCtrl(float ctrl[15]) override;
+    void AddThrustersCtrl(float ctrl[15]) override;
 
 };
