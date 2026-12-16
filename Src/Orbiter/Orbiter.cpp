@@ -181,6 +181,14 @@ class PlaybackAnnotation: public ScreenAnnotation
 		}
 };
 
+// true if the main or a detached ImGui window has focus
+static bool OrbiterHasFocus()
+{
+	DWORD pid = 0;
+	GetWindowThreadProcessId (GetForegroundWindow(), &pid);
+	return pid == GetCurrentProcessId();
+}
+
 // =======================================================================
 // WinMain()
 // Application entry containing message loop
@@ -1069,7 +1077,7 @@ INT Orbiter::Run ()
 					UpdateWorld();
 					EndTimeStep (bRunning);
 					if (bVisible) {
-						if (bActive) UserInput ();
+						if (bActive || OrbiterHasFocus()) UserInput ();
 						bRenderOnce = TRUE;
 					}
 					if (bRunning && bCapture) {
@@ -1106,7 +1114,7 @@ void Orbiter::SingleFrame ()
 			UpdateWorld();
 			EndTimeStep (bRunning);
 			if (bVisible) {
-				if (bActive) UserInput ();
+				if (bActive || OrbiterHasFocus()) UserInput ();
 				Render3DEnvironment();
 			}
 		}
@@ -1987,8 +1995,15 @@ const char *Orbiter::KeyState() const
 	return simkstate;
 }
 
+static bool IsDialogOpen()
+{
+	return (g_input && g_input->IsActive()) || (g_select && g_select->IsActive());
+}
+
 void Orbiter::HandleKeyDown(WPARAM wParam, LPARAM lParam)
 {
+    if(IsDialogOpen()) return;
+
     UINT scan = (lParam >> 16) & 0xFF;
 
     if (lParam & (1 << 24))
@@ -2010,10 +2025,11 @@ void Orbiter::HandleKeyUp(WPARAM wParam, LPARAM lParam)
     if (lParam & (1 << 24))
         scan |= 0x80;
 
+    if (!(simkstate[scan] & 0x80)) return; // don't send up event if we didn't send a down event
+
     simkstate[scan] = 0;
 
 	if(scan && bSession) {
-		BroadcastBufferedKeyboardEvent (simkstate, scan);
 		if (bRunning) KbdInputBuffered_OnRunning (simkstate, scan);
 	}
 }
@@ -2025,26 +2041,11 @@ void Orbiter::HandleKeyUp(WPARAM wParam, LPARAM lParam)
 //-----------------------------------------------------------------------------
 HRESULT Orbiter::UserInput ()
 {
-	bool skipkbd = false;
-
 	for (int i = 0; i < 15; i++) ctrlKeyboard[i] = 0.0f; // reset keyboard attitude requests
-
-	// skip keyboard if dialogs are open
-	if ((g_input && g_input->IsActive()) ||
-	    (g_select && g_select->IsActive())) skipkbd = true;
-
-	ImGuiIO& io = ImGui::GetIO();
-
-	// When focus-follows-mouse is active and the mouse is not over any
-	// ImGui window, route keyboard input to the simulation even though
-	// ImGui's WantCaptureKeyboard may still be true (NavEnableKeyboard
-	// keeps ImGui's internal focus alive after a click).
-	bool imguiWantsKeyboard = io.WantCaptureKeyboard &&
-		(pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse);
 
 	// keyboard input: immediate key interpretation
 	bool consume = BroadcastImmediateKeyboardEvent (simkstate);
-	if (!skipkbd && !consume) {
+	if (!IsDialogOpen() && !consume) {
 		KbdInputImmediate_System (simkstate);
 		if (bRunning) KbdInputImmediate_OnRunning (simkstate); // updates ctrlKeyboard
 	}
