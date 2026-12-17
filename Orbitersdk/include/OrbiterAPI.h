@@ -353,6 +353,7 @@ typedef struct {
 #define OAPISURFACE_RENDER3D     0x0400 ///< Create a surface that can act as a target for rendering a 3D scene
 #define OAPISURFACE_ANTIALIAS    0x0800 ///< Create a surface with anti-aliasing the level will depend on launchpad settings.
 #define OAPISURFACE_SHARED		 0x1000 ///< Create a shared resource
+#define OAPISURFACE_OPT			 0x2000 ///< Optional file, do not report "file not found"
 //@}
 
 

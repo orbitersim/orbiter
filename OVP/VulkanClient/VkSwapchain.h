@@ -9,6 +9,7 @@
 #define __VKCLIENT_VKSWAPCHAIN_H
 
 #include "VkAPI.h"
+#include "VkSurface.h"
 #include <vector>
 
 class VkContext;
@@ -35,6 +36,8 @@ public:
 	bool BeginFrame(HWND hWnd);
 	void ClearScene(const VkClearColorValue &clearColor);
 	bool FillScene(const RECT *rect, DWORD col);
+	void Blit(VkSurfNative* src, VkRect2D* rsrc = nullptr, VkRect2D* rdst = nullptr, uint32_t mip_index = 0);
+	void Blit(VkSurfNative* src, VkRect2D* rsrc = nullptr, int x = 0, int y = 0, uint32_t mip_index = 0);
 	bool BeginScenePass(
 		bool clearColor,
 		const VkClearColorValue &clearColorVal,
@@ -53,6 +56,7 @@ public:
 	bool IsValid() const { return swapchain.swapchain != VK_NULL_HANDLE; }
 	bool IsFrameRecording() const { return frameRecording; }
 
+	VkContext* Context() { return ctx; }
 	VkFormat SwapchainFormat() const { return swapchain.image_format; }
 	VkExtent2D Extent() const { return swapchain.extent; }
 	uint32_t ImageCount() const { return swapchain.image_count; }

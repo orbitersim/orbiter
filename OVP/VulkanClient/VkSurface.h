@@ -83,7 +83,14 @@ public:
 		VkSwapchain &swap,
 		const char *fname,
 		DWORD flags,
-		bool bPath,
+		bool bPath = false,	// Override auto path
+		bool loadAuxMaps = true);
+
+	static VkSurfNative *LoadFromFile(
+		VkSwapchain *swap,
+		const char *fname,
+		DWORD flags,
+		bool bPath = false, // Override auto path
 		bool loadAuxMaps = true);
 
 	static bool ComputeDdsByteSize(const uint8_t *bytes, size_t maxBytes, size_t &outDdsSize);
@@ -97,8 +104,10 @@ public:
 		DWORD flags = 0,
 		const char *sourcePath = nullptr);
 
+	bool WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFormat compfmt = VK_FORMAT_UNDEFINED);
 	bool CopyFromHBITMAP(HBITMAP hbm, int srcX, int srcY, int srcW, int srcH);
 	bool UploadBgra(const uint8_t *bgra, size_t byteSize);
+	bool ReadbackRaw(std::vector<uint8_t> &outBgra, uint32_t &outWidth, uint32_t &outHeight, uint32_t mipLevels = 1);
 	bool ReadbackBgra(std::vector<uint8_t> &outBgra, uint32_t &outWidth, uint32_t &outHeight);
 	bool Decompress();
 	bool Fill(const RECT *rect, DWORD col);
@@ -109,6 +118,7 @@ public:
 	VkImage GetTempBlitImage() const { return tempBlitImage; }
 	VkImageView GetTempBlitView() const { return tempBlitView; }
 	VkImageView GetRenderTargetView();
+	void RegenerateMipmaps();
 	void RegenerateMipmaps(VkCommandBuffer cmd);
 	void MarkGpuDirty() { gpuDirty = true; }
 
@@ -186,6 +196,8 @@ private:
 		size_t dataSize,
 		const std::vector<size_t> &mipOffsets,
 		const std::vector<size_t> &mipSizes);
+
+	bool UploadRaw(const uint8_t* data, uint32_t size, uint32_t mips);
 
 	void DestroyGpuResources();
 	void DestroyGdiResources();
