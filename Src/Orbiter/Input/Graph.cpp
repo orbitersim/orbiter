@@ -21,6 +21,7 @@
 #include "Node/NodeAirfoils.h"
 #include "Node/NodePanelCtl.h"
 #include "Node/NodeMode.h"
+#include "Node/NodeAxis2Btn.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -967,4 +968,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeAFMode>();
     nodeFactory.Register<NodePanelCtl>();
     nodeFactory.Register<NodeMode>();
+    nodeFactory.Register<NodeAxis2Btn>();
 }

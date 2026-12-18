@@ -26,6 +26,7 @@ target_sources(Orbiter PRIVATE
     "Node/NodeTimeAccel.cpp"
     "Node/NodePanelCtl.cpp"
     "Node/NodeMode.cpp"
+    "Node/NodeAxis2Btn.cpp"
     Pin.cpp
 )
 target_include_directories(Orbiter PRIVATE
