@@ -8,6 +8,11 @@
 #ifndef __VKCLIENT_VKSURFACE_H
 #define __VKCLIENT_VKSURFACE_H
 
+#ifdef _WIN32
+typedef long NTSTATUS;
+#include <d3dkmthk.h>	// Required for GDI Support
+#endif
+
 #include "Orbitersdk.h"
 #include "GraphicsAPI.h"
 #include "VkAPI.h"
@@ -83,7 +88,14 @@ public:
 		VkSwapchain &swap,
 		const char *fname,
 		DWORD flags,
-		bool bPath,
+		bool bPath = false,	// Override auto path
+		bool loadAuxMaps = true);
+
+	static VkSurfNative *LoadFromFile(
+		VkSwapchain *swap,
+		const char *fname,
+		DWORD flags,
+		bool bPath = false, // Override auto path
 		bool loadAuxMaps = true);
 
 	static bool ComputeDdsByteSize(const uint8_t *bytes, size_t maxBytes, size_t &outDdsSize);
@@ -97,8 +109,10 @@ public:
 		DWORD flags = 0,
 		const char *sourcePath = nullptr);
 
+	bool WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFormat compfmt = VK_FORMAT_UNDEFINED);
 	bool CopyFromHBITMAP(HBITMAP hbm, int srcX, int srcY, int srcW, int srcH);
 	bool UploadBgra(const uint8_t *bgra, size_t byteSize);
+	bool ReadbackRaw(std::vector<uint8_t> &outBgra, uint32_t &outWidth, uint32_t &outHeight, uint32_t mipLevels = 1);
 	bool ReadbackBgra(std::vector<uint8_t> &outBgra, uint32_t &outWidth, uint32_t &outHeight);
 	bool Decompress();
 	bool Fill(const RECT *rect, DWORD col);
@@ -109,6 +123,7 @@ public:
 	VkImage GetTempBlitImage() const { return tempBlitImage; }
 	VkImageView GetTempBlitView() const { return tempBlitView; }
 	VkImageView GetRenderTargetView();
+	void RegenerateMipmaps();
 	void RegenerateMipmaps(VkCommandBuffer cmd);
 	void MarkGpuDirty() { gpuDirty = true; }
 
@@ -124,6 +139,7 @@ public:
 	void TransitionToTransferDst(VkCommandBuffer cmd);
 	void TransitionToTransferSrc(VkCommandBuffer cmd);
 	void TransitionToColorAttachment(VkCommandBuffer cmd);
+	void TransitionToHostAccess(VkCommandBuffer cmd);
 
 	VkDescriptorSet GetImGuiDescriptorSet(VkSampler sampler);
 	void ReleaseImGuiDescriptorSet();
@@ -179,13 +195,16 @@ private:
 		VkFormat fmt,
 		VkImageUsageFlags usage,
 		bool alpha,
-		bool createDepth);
+		bool createDepth,
+		bool hostVisible = false);
 
 	bool UploadMipChain(
 		const uint8_t *data,
 		size_t dataSize,
 		const std::vector<size_t> &mipOffsets,
 		const std::vector<size_t> &mipSizes);
+
+	bool UploadRaw(const uint8_t* data, uint32_t size, uint32_t mips);
 
 	void DestroyGpuResources();
 	void DestroyGdiResources();
@@ -196,6 +215,7 @@ private:
 	char name[128]{};
 	std::string sourcePath;
 
+	uint32_t pitch = 0;
 	uint32_t width = 0;
 	uint32_t height = 0;
 	uint32_t mipLevels = 1;
@@ -205,6 +225,7 @@ private:
 	int refCount = 1;
 	bool isManaged = false;
 	bool hasAlpha = false;
+	bool hostVisible = false;
 
 	VkFormat format = VK_FORMAT_B8G8R8A8_UNORM;
 	VkImageUsageFlags imageUsage = 0;
@@ -223,13 +244,17 @@ private:
 	VkImageView depthView = VK_NULL_HANDLE;
 	VkFormat depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 
-	HDC gdiMemDC = nullptr;
-	HBITMAP gdiBitmap = nullptr;
-	HGDIOBJ gdiOldObj = nullptr;
-	uint8_t *gdiBits = nullptr;
+	//HDC gdiMemDC = nullptr;
+	//HBITMAP gdiBitmap = nullptr;
+	//HGDIOBJ gdiOldObj = nullptr;
+	//uint8_t *gdiBits = nullptr;
 	bool gdiOpen = false;
 	bool gpuDirty = false;
-	std::vector<uint8_t> gdiPreSnapshot;
+	//std::vector<uint8_t> gdiPreSnapshot;
+
+#ifdef _WIN32
+	D3DKMT_CREATEDCFROMMEMORY MemoryDC = {};
+#endif
 
 	VkDescriptorSet imguiDescSet = VK_NULL_HANDLE;
 	VkSurfNative *pMap[MAP_MAX_COUNT]{};
