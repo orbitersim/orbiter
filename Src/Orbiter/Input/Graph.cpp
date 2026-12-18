@@ -20,6 +20,7 @@
 #include "Node/NodeThrusters.h"
 #include "Node/NodeAirfoils.h"
 #include "Node/NodePanelCtl.h"
+#include "Node/NodeMode.h"
 #include "Joystick.h"
 #include <set>
 #include <algorithm>
@@ -965,4 +966,5 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeAFCtl>();
     nodeFactory.Register<NodeAFMode>();
     nodeFactory.Register<NodePanelCtl>();
+    nodeFactory.Register<NodeMode>();
 }
