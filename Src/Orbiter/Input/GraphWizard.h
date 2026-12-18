@@ -37,15 +37,20 @@ public:
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
 };
 
-// A button assignment can either be a basic button, or an hat direction
+// A button assignment can either be a basic button, a hat direction,
+// or one end of an axis
 struct ButtonAssignment {
     struct HatButton {
         int hat = 0;
         Pin::hat button;
     };
+    struct AxisButton {
+        int axis = 0;
+        bool high = true; // true: axis pushed towards +1, false: towards -1
+    };
 
     NodeJoystick *jsnode = NULL;
-    std::variant<int, HatButton> button;
+    std::variant<int, HatButton, AxisButton> button;
 
     void ToJSON(crude_json::value &out);
     bool FromJSON(crude_json::value &in, std::function<Node *(int)> nodeFromId);
@@ -84,6 +89,8 @@ class InputDetector {
         std::vector<bool> buttons;
         std::vector<Pin::hat> buttonHats;
         std::vector<Pin::hat> hats;
+        std::vector<bool> axisHigh;
+        std::vector<bool> axisLow;
     };
 
     std::unordered_map<NodeJoystick *, Snapshot> previous;

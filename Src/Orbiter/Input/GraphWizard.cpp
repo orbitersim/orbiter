@@ -11,6 +11,7 @@
 #include "Node/NodeFilter.h"
 #include "Node/NodeDLatch.h"
 #include "Node/NodeHat2Buttons.h"
+#include "Node/NodeAxis2Btn.h"
 #include "Node/NodeSequence.h"
 #include "Node/NodeInvert.h"
 #include "IconsFontAwesome6.h"
@@ -26,6 +27,9 @@
 
 #define DETECT_TIME_MS 250
 #define DETECT_RANGE 10000
+// Thresholds (raw SDL axis values) used to turn an axis into a button while detecting.
+#define AXIS_BTN_ON  21299 // 0.65 * 32767
+#define AXIS_BTN_OFF 13107 // 0.40 * 32767
 #define CONFIGURE_PITCH 0
 #define CONFIGURE_BANK 1
 #define CONFIGURE_YAW 2
@@ -86,15 +90,19 @@ bool HatAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)> n
 }
 
 void ButtonAssignment::ToJSON(crude_json::value &out) {
-    bool hatbutton = std::holds_alternative<HatButton>(button);
-    out["type"] = hatbutton ? "hatbutton": "button";
-
-    if(hatbutton) {
+    if(std::holds_alternative<HatButton>(button)) {
         HatButton &hb = std::get<HatButton>(button);
+        out["type"] ="hatbutton";
         out["hat"] = std::to_string(hb.hat);
         out["hatbutton"] = std::to_string((int)hb.button);
 
+    } else if(std::holds_alternative<AxisButton>(button)) {
+        AxisButton &ab = std::get<AxisButton>(button);
+        out["type"] = "axisbutton";
+        out["axis"] = std::to_string(ab.axis);
+        out["axisbutton"] = ab.high ? "high" : "low";
     } else {
+        out["type"] = "button";
         out["button"] = std::to_string(std::get<int>(button));
     }
     out["joystick"] = std::to_string(jsnode->id);
@@ -110,7 +118,11 @@ bool ButtonAssignment::FromJSON(crude_json::value &in, std::function<Node *(int)
             tmp.hat = std::stoi(in["hat"].get<std::string>());
             tmp.button = (Pin::hat)std::stoi(in["hatbutton"].get<std::string>());
             button = tmp;
-        } else {
+        } else if(type == "axisbutton") {
+            AxisButton tmp;
+            tmp.axis = std::stoi(in["axis"].get<std::string>());
+            tmp.high = in["axisbutton"].get<std::string>() != "low";
+            button = tmp;        } else {
             button = std::stoi(in["button"].get<std::string>());
         }
         return true;
@@ -314,6 +326,15 @@ void InputDetector::Reset() {
         snap.buttonHats.assign(state->hats.begin(), state->hats.end());
         snap.hats = snap.buttonHats;
 
+        // Axes already beyond a threshold at the start can't be detected as pressed
+        // until they come back, same as buttons held down when the detection starts
+        snap.axisHigh.clear();
+        snap.axisLow.clear();
+        for (auto val : state->axis) {
+            snap.axisHigh.push_back(val >  AXIS_BTN_ON);
+            snap.axisLow.push_back (val < -AXIS_BTN_ON);
+        }
+
         auto &ranges = axisRanges[jsnode];
         for (auto val : state->axis)
             ranges.emplace_back(val);
@@ -363,8 +384,31 @@ std::optional<ButtonAssignment> InputDetector::DetectButton()
                                || val == Pin::hat::LEFT || val == Pin::hat::RIGHT;
 
             if (cardinal && old == Pin::hat::CENTERED) {
-                detectedButton = ButtonAssignment{
-                    jsnode, ButtonAssignment::HatButton{static_cast<int>(i), val}};
+                detectedButton = ButtonAssignment{ jsnode, ButtonAssignment::HatButton{static_cast<int>(i), val}};
+                return detectedButton;
+            }
+        }
+
+        const size_t naxes = std::min({ snap.axisHigh.size(), snap.axisLow.size(), jstate->axis.size() });
+        for(size_t i = 0; i < naxes; ++i) {
+            const int val = jstate->axis[i];
+            bool edgeHigh = false, edgeLow = false;
+
+            if(!snap.axisHigh[i] && val > AXIS_BTN_ON) {
+                snap.axisHigh[i] = true;
+                edgeHigh = true;
+            } else if(snap.axisHigh[i] && val < AXIS_BTN_OFF) {
+                snap.axisHigh[i] = false;
+            }
+
+            if(!snap.axisLow[i] && val < -AXIS_BTN_ON) {
+                snap.axisLow[i] = true; edgeLow = true;
+            } else if(snap.axisLow[i] && val > -AXIS_BTN_OFF) {
+                snap.axisLow[i] = false;
+            }
+
+            if(edgeHigh || edgeLow) {
+                detectedButton = ButtonAssignment{ jsnode, ButtonAssignment::AxisButton{static_cast<int>(i), edgeHigh } };
                 return detectedButton;
             }
         }
@@ -446,6 +490,8 @@ bool GraphWizard::AssignButton(const char *str_id, InputAssignment &assignment)
 
     if(assignActiveId == id) {
         ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-FLT_MIN,0.0f), "Press a button...");
+        if(ImGui::IsItemHovered())
+            ImGui::SetTooltip("Press a button, push a hat direction or push an axis to one end");
 
         if(ImGui::IsKeyPressed(ImGuiKey_Escape))
             assignActiveId = 0;
@@ -472,6 +518,10 @@ bool GraphWizard::AssignButton(const char *str_id, InputAssignment &assignment)
                 ICON_FA_ARROW_LEFT
             };
             ImGui::Text("%s %s", pin->displayname.c_str(), hatdirections[(int)hb.button]);
+        } else if(std::holds_alternative<ButtonAssignment::AxisButton>(ba.button)) {
+            ButtonAssignment::AxisButton &ab = std::get<ButtonAssignment::AxisButton>(ba.button);
+            Pin *pin = ba.jsnode->PinFromAxis(ab.axis);
+            ImGui::Text("%s (%s)", pin ? pin->displayname.c_str() : "?", ab.high ? "+" : "-");
         } else {
             Pin *pin = ba.jsnode->PinFromButton(std::get<int>(ba.button));
             ImGui::TextUnformatted(pin->displayname.c_str());
@@ -1858,12 +1908,15 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 
     // Keep tabs on the Hat2Btn nodes we created because we don't want duplicates
     std::unordered_map<Pin *, NodeHat2Buttons *> hat2btns;
+    // Same for the Axis2Btn nodes (one per axis, shared by its high and low ends)
+    std::unordered_map<Pin *, NodeAxis2Btn *> axis2btns;
 
     // From an input assignment, return the Pin that provides the button signal
     // If it's a normal button, directly return the NodeJoystick pin
+    // If it's an axis end, create the Axis2Btn node and link it to the NodeJoystick if required
     // If it's a hat direction, create the Hat2Buttons node and link it to the NodeJoystick if required
     // and return the correct output pin from the conversion node
-    auto GetInputAssignmentPin = [&hat2btns, graph](InputAssignment &ia) -> Pin * {
+    auto GetInputAssignmentPin = [&hat2btns, &axis2btns, graph](InputAssignment &ia) -> Pin * {
         if(!ia.IsAssigned()) return NULL;
 
         if(ia.IsButton()) {
@@ -1897,6 +1950,26 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 graph->UpdatePinMapping(convertor);
 
                 return pin;
+            } else if(std::holds_alternative<ButtonAssignment::AxisButton>(ba.button)) {
+                ButtonAssignment::AxisButton &ab = std::get<ButtonAssignment::AxisButton>(ba.button);
+                Pin *axispin = ba.jsnode->PinFromAxis(ab.axis);
+                if(!axispin) return NULL;
+
+                NodeAxis2Btn *convertor;
+                auto it = axis2btns.find(axispin);
+                if(it == axis2btns.end()) {
+                    convertor = graph->AddDefaultNode<NodeAxis2Btn>();
+
+                    assert(convertor->inputs.size() == 1);
+                    graph->LinkPins(&convertor->inputs[0], axispin);
+                    axis2btns[axispin] = convertor;
+                } else {
+                    convertor = it->second;
+                }
+
+                graph->UpdatePinMapping(convertor);
+
+                return ab.high ? convertor->GetPinHigh() : convertor->GetPinLow();
             } else {
                 return ba.jsnode->PinFromButton(std::get<int>(ba.button));
             }

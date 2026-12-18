@@ -59,15 +59,23 @@ inline bool SameControl(const InputAssignment &a, const InputAssignment &b) {
     const auto &va = a.assignment;
     const auto &vb = b.assignment;
  
-    if (auto *x = std::get_if<AxisAssignment>(&va)) {
-        auto *y = std::get_if<AxisAssignment>(&vb);
-        return y && x->jsnode == y->jsnode && x->axis == y->axis;
-    }
- 
+    auto *axisA = std::get_if<AxisAssignment>(&va);
+    auto *axisB = std::get_if<AxisAssignment>(&vb);
     auto *hatA = std::get_if<HatAssignment>(&va);
     auto *hatB = std::get_if<HatAssignment>(&vb);
     auto *btnA = std::get_if<ButtonAssignment>(&va);
     auto *btnB = std::get_if<ButtonAssignment>(&vb);
+
+    if (axisA && axisB)
+        return axisA->jsnode == axisB->jsnode && axisA->axis == axisB->axis;
+ 
+    // A whole axis overlaps with any of its ends used as a button
+    auto axisVsButton = [](const AxisAssignment &a, const ButtonAssignment &btn) {
+        auto *ab = std::get_if<ButtonAssignment::AxisButton>(&btn.button);
+        return ab && a.jsnode == btn.jsnode && a.axis == ab->axis;
+    };
+    if (axisA && btnB) return axisVsButton(*axisA, *btnB);
+    if (axisB && btnA) return axisVsButton(*axisB, *btnA);
  
     if (hatA && hatB)
         return hatA->jsnode == hatB->jsnode && hatA->hat == hatB->hat;
@@ -85,9 +93,14 @@ inline bool SameControl(const InputAssignment &a, const InputAssignment &b) {
             return false;
         if (auto *i = std::get_if<int>(&btnA->button))
             return *i == std::get<int>(btnB->button);
-        const auto &x = std::get<ButtonAssignment::HatButton>(btnA->button);
-        const auto &y = std::get<ButtonAssignment::HatButton>(btnB->button);
-        return x.hat == y.hat && x.button == y.button;
+
+        if (auto *hx = std::get_if<ButtonAssignment::HatButton>(&btnA->button)) {
+            const auto &hy = std::get<ButtonAssignment::HatButton>(btnB->button);
+            return hx->hat == hy.hat && hx->button == hy.button;
+        }
+        const auto &ax = std::get<ButtonAssignment::AxisButton>(btnA->button);
+        const auto &ay = std::get<ButtonAssignment::AxisButton>(btnB->button);
+        return ax.axis == ay.axis && ax.high == ay.high;
     }
  
     return false;
