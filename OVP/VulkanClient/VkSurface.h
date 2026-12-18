@@ -8,6 +8,11 @@
 #ifndef __VKCLIENT_VKSURFACE_H
 #define __VKCLIENT_VKSURFACE_H
 
+#ifdef _WIN32
+typedef long NTSTATUS;
+#include <d3dkmthk.h>	// Required for GDI Support
+#endif
+
 #include "Orbitersdk.h"
 #include "GraphicsAPI.h"
 #include "VkAPI.h"
@@ -134,6 +139,7 @@ public:
 	void TransitionToTransferDst(VkCommandBuffer cmd);
 	void TransitionToTransferSrc(VkCommandBuffer cmd);
 	void TransitionToColorAttachment(VkCommandBuffer cmd);
+	void TransitionToHostAccess(VkCommandBuffer cmd);
 
 	VkDescriptorSet GetImGuiDescriptorSet(VkSampler sampler);
 	void ReleaseImGuiDescriptorSet();
@@ -189,7 +195,8 @@ private:
 		VkFormat fmt,
 		VkImageUsageFlags usage,
 		bool alpha,
-		bool createDepth);
+		bool createDepth,
+		bool hostVisible = false);
 
 	bool UploadMipChain(
 		const uint8_t *data,
@@ -208,6 +215,7 @@ private:
 	char name[128]{};
 	std::string sourcePath;
 
+	uint32_t pitch = 0;
 	uint32_t width = 0;
 	uint32_t height = 0;
 	uint32_t mipLevels = 1;
@@ -217,6 +225,7 @@ private:
 	int refCount = 1;
 	bool isManaged = false;
 	bool hasAlpha = false;
+	bool hostVisible = false;
 
 	VkFormat format = VK_FORMAT_B8G8R8A8_UNORM;
 	VkImageUsageFlags imageUsage = 0;
@@ -235,13 +244,17 @@ private:
 	VkImageView depthView = VK_NULL_HANDLE;
 	VkFormat depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
 
-	HDC gdiMemDC = nullptr;
-	HBITMAP gdiBitmap = nullptr;
-	HGDIOBJ gdiOldObj = nullptr;
-	uint8_t *gdiBits = nullptr;
+	//HDC gdiMemDC = nullptr;
+	//HBITMAP gdiBitmap = nullptr;
+	//HGDIOBJ gdiOldObj = nullptr;
+	//uint8_t *gdiBits = nullptr;
 	bool gdiOpen = false;
 	bool gpuDirty = false;
-	std::vector<uint8_t> gdiPreSnapshot;
+	//std::vector<uint8_t> gdiPreSnapshot;
+
+#ifdef _WIN32
+	D3DKMT_CREATEDCFROMMEMORY MemoryDC = {};
+#endif
 
 	VkDescriptorSet imguiDescSet = VK_NULL_HANDLE;
 	VkSurfNative *pMap[MAP_MAX_COUNT]{};

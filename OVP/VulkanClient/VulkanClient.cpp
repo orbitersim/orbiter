@@ -35,10 +35,14 @@
 
 using namespace oapi;
 
+#ifdef _WIN32
+HDC g_gdiMemDC = nullptr;
+#endif
 
 // Not under "namespace"
 oapi::VulkanClient *g_vkClient = nullptr;
 HINSTANCE g_hInst = nullptr;
+__int64 g_qpcFrq = 0;     // Performance counter frequency
 
 namespace {
 
@@ -113,6 +117,8 @@ DLLCLBK void InitModule(HINSTANCE hDLL)
 	g_hInst = hDLL;
 	g_vkConfig = new VkConfig();
 
+	QueryPerformanceFrequency((LARGE_INTEGER*)&g_qpcFrq);
+	
 	VkLogInit("VulkanClient.log", g_vkConfig->DebugLvl);
 	VkLogAlw("================ InitModule (VulkanClient) ================");
 
@@ -153,10 +159,19 @@ DLLCLBK void ExitModule(HINSTANCE hDLL)
 VulkanClient::VulkanClient(HINSTANCE hInstance)
 	: GraphicsClient(hInstance)
 {
+#ifdef _WIN32
+	g_gdiMemDC = CreateCompatibleDC(nullptr);
+#endif
 }
 
 VulkanClient::~VulkanClient()
 {
+
+#ifdef _WIN32
+	if (g_gdiMemDC) DeleteDC(g_gdiMemDC);
+	g_gdiMemDC = nullptr;
+#endif
+
 	if (imguiInitialized)
 		clbkImGuiShutdown();
 	panel2d.reset();
@@ -464,6 +479,8 @@ void VulkanClient::RenderSplashScreen(HWND hWnd)
 	//VkSurfNative* pATI2 = VkSurfNative::LoadFromFile(swapchain.get(), "ATI2.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE, true);
 	//swapchain->Blit(pATI2, nullptr, 0, 512, 0);
 
+	//swapchain->FlushOffscreenCommands();
+	//swapchain->Present(hWnd);
 	//while (true); //Loop forever
 
 

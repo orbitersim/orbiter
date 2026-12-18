@@ -28,7 +28,7 @@
 #include "imgui.h"
 #include "imgui_impl_vulkan.h"
 
-
+extern HDC g_gdiMemDC;
 extern oapi::VulkanClient* g_vkClient;
 
 namespace {
@@ -264,6 +264,7 @@ VkSurfNative::~VkSurfNative()
 
 void VkSurfNative::DestroyGdiResources()
 {
+	/*
 	if (gdiMemDC) {
 		if (gdiOldObj) {
 			SelectObject(gdiMemDC, gdiOldObj);
@@ -279,6 +280,7 @@ void VkSurfNative::DestroyGdiResources()
 	gdiBits = nullptr;
 	gdiOpen = false;
 	gdiPreSnapshot.clear();
+	*/
 }
 
 void VkSurfNative::DestroyGpuResources()
@@ -367,16 +369,19 @@ bool VkSurfNative::AllocateGpuImage(
 	VkFormat fmt,
 	VkImageUsageFlags usage,
 	bool alpha,
-	bool createDepth)
+	bool createDepth,
+	bool host)
 {
 	DestroyGpuResources();
 
+	pitch	   = 0;	// Row pitch in bytes, including padding. Valid for VK_IMAGE_TILING_LINEAR
 	width      = std::max(1u, w);
 	height     = std::max(1u, h);
 	mipLevels  = std::max(1u, mips);
 	format     = fmt;
 	imageUsage = usage;
 	hasAlpha   = alpha;
+	hostVisible = host;
 
 	VkImageCreateInfo imgInfo{};
 	imgInfo.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -388,18 +393,28 @@ bool VkSurfNative::AllocateGpuImage(
 	imgInfo.mipLevels     = mipLevels;
 	imgInfo.arrayLayers   = 1;
 	imgInfo.samples       = VK_SAMPLE_COUNT_1_BIT;
-	imgInfo.tiling        = VK_IMAGE_TILING_OPTIMAL;
+	imgInfo.tiling        = hostVisible ? VK_IMAGE_TILING_LINEAR : VK_IMAGE_TILING_OPTIMAL;
 	imgInfo.usage         = imageUsage;
 	imgInfo.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
 	imgInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
 	VmaAllocationCreateInfo allocInfo{};
-	allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+	if (hostVisible) {
+		allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+		allocInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT;
+	} else allocInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
 	VkResult vr = vmaCreateImage(ctx->Allocator(), &imgInfo, &allocInfo, &image, &allocation, nullptr);
 	if (vr != VK_SUCCESS) {
 		VkLogErr("vmaCreateImage (%ux%u, fmt=%d) failed (VkResult = %d)", width, height, (int)format, (int)vr);
 		return false;
+	}
+
+	if (hostVisible) {
+		VkImageSubresource sr = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0 };
+		VkSubresourceLayout layout;
+		vkGetImageSubresourceLayout(ctx->Device(), image, &sr, &layout);
+		pitch = layout.rowPitch;
 	}
 
 	VkImageViewCreateInfo viewInfo{};
@@ -750,6 +765,17 @@ void VkSurfNative::TransitionToColorAttachment(VkCommandBuffer cmd)
 		VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 }
 
+void VkSurfNative::TransitionToHostAccess(VkCommandBuffer cmd)
+{
+	TransitionLayout(
+		cmd,
+		VK_IMAGE_LAYOUT_GENERAL,
+		VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
+		VK_PIPELINE_STAGE_2_HOST_BIT,
+		VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_HOST_WRITE_BIT);
+}
+
 VkDescriptorSet VkSurfNative::GetImGuiDescriptorSet(VkSampler sampler)
 {
 	if (!ctx || !swapchain || imageView == VK_NULL_HANDLE || sampler == VK_NULL_HANDLE)
@@ -801,9 +827,11 @@ VkSurfNative *VkSurfNative::Create(
 		VK_IMAGE_USAGE_TRANSFER_DST_BIT |
 		VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
+	bool bHostVisible = (flags & (OAPISURFACE_GDI | OAPISURFACE_SYSMEM)) != 0;
+
 	auto *surf = new VkSurfNative(context, swap);
 	surf->flags = flags;
-	if (!surf->AllocateGpuImage(width, height, 1, VK_FORMAT_B8G8R8A8_UNORM, usage, alpha, wantDepth)) {
+	if (!surf->AllocateGpuImage(width, height, 1, VK_FORMAT_B8G8R8A8_UNORM, usage, alpha, wantDepth, bHostVisible)) {
 		delete surf;
 		return nullptr;
 	}
@@ -2016,6 +2044,7 @@ bool VkSurfNative::Fill(const RECT *rect, DWORD col)
 	return true;
 }
 
+/*
 HDC VkSurfNative::GetDC()
 {
 	if (!ctx || !swapchain || width == 0 || height == 0)
@@ -2100,3 +2129,72 @@ void VkSurfNative::ReleaseDC(HDC hDC)
 	if (UploadMipChain(gdiBits, byteSize, { 0 }, { byteSize }))
 		gpuDirty = false;
 }
+*/
+
+#ifdef _WIN32
+HDC VkSurfNative::GetDC()
+{
+	if (!ctx || !swapchain || width == 0 || height == 0) 
+		return nullptr;
+
+	if (!hostVisible || pitch == 0) { oapiWriteLog("[VK][ERR] GetDC() Host not visible"); return nullptr; }
+
+	if (gdiOpen) {
+		VkLogWarn("VkSurfNative::GetDC called while DC is already open on '%s'", name);
+		return nullptr;
+	}
+	if (IsCompressed() && !Decompress()) {
+		oapiWriteLog("[VK][ERR] GetDC() Decompression failed");
+		return nullptr;
+	}
+
+	// Flush all pending GPU instructions before mapping a surface
+	const bool recordingFrame = swapchain->IsFrameRecording();
+	VkCommandBuffer cmd = recordingFrame ? swapchain->CurrentCommandBuffer() : swapchain->OffscreenCommandBuffer();
+	TransitionToHostAccess(cmd);
+	swapchain->FlushOffscreenCommands();
+
+	if (vmaMapMemory(ctx->Allocator(), allocation, (void**)&MemoryDC.pMemory) == VK_SUCCESS)
+	{
+		MemoryDC.Format = D3DDDIFMT_A8R8G8B8; // D3DDDIFMT_R5G6B5; 
+		MemoryDC.Width = width;
+		MemoryDC.Height = height;
+		MemoryDC.Pitch = pitch;
+		MemoryDC.hDeviceDc = g_gdiMemDC;
+		MemoryDC.pColorTable = nullptr;
+
+		if (D3DKMTCreateDCFromMemory(&MemoryDC)) {
+			oapiWriteLog("[VK][ERR] D3DKMTCreateDCFromMemory() Failed.");
+			vmaUnmapMemory(ctx->Allocator(), allocation);
+			return nullptr;
+		}
+		gdiOpen = true;
+		return MemoryDC.hDc;
+	}
+	else oapiWriteLog("[VK][ERR] vmaMapMemory Failed.");
+	return nullptr;
+}
+
+void VkSurfNative::ReleaseDC(HDC hDC)
+{
+	if (!gdiOpen || !hDC || hDC != MemoryDC.hDc) { oapiWriteLog("[VK][ERR] ReleaseDC() Failed."); return; }
+
+	GdiFlush();
+	gdiOpen = false;
+	gpuDirty = true;
+
+	_D3DKMT_DESTROYDCFROMMEMORY dc_rel;
+	dc_rel.hBitmap = MemoryDC.hBitmap;
+	dc_rel.hDc = MemoryDC.hDc;
+	D3DKMTDestroyDCFromMemory(&dc_rel);
+
+	MemoryDC = {};
+	vmaUnmapMemory(ctx->Allocator(), allocation);
+	vmaFlushAllocation(ctx->Allocator(), allocation, 0, VK_WHOLE_SIZE);
+}
+
+#else
+HDC VkSurfNative::GetDC() {	return nullptr; }
+void VkSurfNative::ReleaseDC(HDC hDC) { }
+#endif
+

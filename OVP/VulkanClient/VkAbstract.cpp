@@ -14,6 +14,15 @@
 #include <cassert>
 #include <algorithm>
 
+extern __int64 g_qpcFrq;
+
+double utiGetTime()
+{
+	__int64 qpcCurrent;
+	QueryPerformanceCounter((LARGE_INTEGER*)&qpcCurrent);
+	return double(qpcCurrent) * 1e6 / double(g_qpcFrq);
+}
+
 
 bool ddsIsCompressed(VkFormat fmt)
 {
@@ -210,7 +219,7 @@ void ddsCompressBC1aBlock(uint8_t* tgt, const uint32_t* src)
 	// Find min/max
 	for (uint32_t i = 0; i < 16; i++) {
 		uint8_t r, g, b, a;
-		ddsGetBGRA(src[i], r, g, b, a);
+		ddsGetARGB(src[i], r, g, b, a);
 		s[i] = r + g + b; x[i] = a;
 		if (a > 128) { // opaque
 			if (s[i] <= s0) s0 = s[i], i0 = i;
@@ -226,9 +235,9 @@ void ddsCompressBC1aBlock(uint8_t* tgt, const uint32_t* src)
 	}
 
 	uint8_t r, g, b, a;
-	ddsGetBGRA(src[i0], b, g, r, a);
+	ddsGetARGB(src[i0], b, g, r, a);
 	uint16_t c0 = ddsMakeRGB565(r, g, b);
-	ddsGetBGRA(src[i1], b, g, r, a);
+	ddsGetARGB(src[i1], b, g, r, a);
 	uint16_t c1 = ddsMakeRGB565(r, g, b);
 
 	if (c1 > c0) pc->color0 = c0, pc->color1 = c1, s0 = s[i0], s1 = s[i1];

@@ -89,6 +89,7 @@ constexpr uint32_t MakeFourCC(char a, char b, char c, char d)
 		((uint32_t)(uint8_t)d << 24);
 }
 
+double		utiGetTime();
 
 // ===================================================================================================
 // DDS - Mipmaps and Formats
@@ -144,6 +145,21 @@ inline uint32_t ddsCompSize(uint32_t x)
 	if (x & 0x3) return (x & 0xFFFFFFFC) + 4;
 	return std::max(4u, x);
 }
+/*
+inline void ddsGetARGB16(VkFormat fmt, uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& a)
+{
+	if (fmt == VK_FORMAT_R5G6B5_UNORM_PACK16) { ddsGetRGB565(rgb, r, g, b); a = 255; return; }
+	if (fmt == VK_FORMAT_A1R5G5B5_UNORM_PACK16) { ddsGetARGB1555(rgb, r, g, b, a); return; }
+	if (fmt == VK_FORMAT_A4R4G4B4_UNORM_PACK16) { ddsGetARGB4444(rgb, r, g, b, a); return; }
+}
+
+inline void ddsGetARGB32(VkFormat fmt, uint32_t rgb, uint8_t& r, uint8_t& g, uint8_t& b, uint8_t& a)
+{
+	if (fmt == VK_FORMAT_R8G8B8A8_UNORM) { ddsGetABGR(rgb, r, g, b, a); return; }
+	if (fmt == VK_FORMAT_B8G8R8A8_UNORM) { ddsGetARGB(rgb, r, g, b, a); return; }
+}*/
+
+
 
 inline void ddsGetRGB565(uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b)
 {
@@ -152,12 +168,36 @@ inline void ddsGetRGB565(uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b)
 	b = (rgb & 0x001F) << 3; b |= b >> 5;
 }
 
-inline void ddsGetBGRA(uint32_t rgb, uint8_t& r, uint8_t& g, uint8_t& b, uint8_t& a)
+inline void ddsGetARGB1555(uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& a)
+{
+	a = (rgb & 0x8000) ? 0xFF : 0x00;
+	r = (rgb & 0x7C00) >> 7; r |= r >> 5;
+	g = (rgb & 0x03E0) >> 2; g |= g >> 5;
+	b = (rgb & 0x001F) << 3; b |= b >> 5;
+}
+
+inline void ddsGetARGB4444(uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& a)
+{
+	a = (rgb & 0xF000) >> 8; a |= a >> 4;
+	r = (rgb & 0x0F00) >> 4; r |= r >> 4;
+	g = (rgb & 0x00F0) >> 0; g |= g >> 4;
+	b = (rgb & 0x000F) << 4; b |= b >> 4;
+}
+
+inline void ddsGetARGB(uint32_t rgb, uint8_t& r, uint8_t& g, uint8_t& b, uint8_t& a)
 {
 	a = (rgb & 0xFF000000) >> 24;
 	r = (rgb & 0x00FF0000) >> 16;
 	g = (rgb & 0x0000FF00) >> 8; 
 	b = (rgb & 0x000000FF) >> 0; 
+}
+
+inline void ddsGetABGR(uint32_t rgb, uint8_t& r, uint8_t& g, uint8_t& b, uint8_t& a)
+{
+	a = (rgb & 0xFF000000) >> 24;
+	b = (rgb & 0x00FF0000) >> 16;
+	g = (rgb & 0x0000FF00) >> 8;
+	r = (rgb & 0x000000FF) >> 0;
 }
 
 inline uint16_t ddsMakeRGB565(uint16_t r, uint16_t g, uint16_t b)
