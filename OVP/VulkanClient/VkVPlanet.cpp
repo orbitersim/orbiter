@@ -8,6 +8,8 @@
 #include "VkVPlanet.h"
 #include "VkSurfMgr2.h"
 #include "VkCloudMgr2.h"
+#include "VkTileMgr.h"
+#include "VkRingMgr.h"
 #include "VkScene.h"
 #include "VkMeshRenderer.h"
 #include "VkPlanetRenderer.h"
@@ -24,11 +26,60 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kPi2 = kPi * 2.0;
+
+struct MicroTexFileRecord {
+	std::string body;
+	bool bNormals = false;
+	std::string texName[3];
+	double res[3] = { 1.0, 1.0, 1.0 };
+};
+
+struct MicroTexCacheItem {
+	VkSurfNative *tex = nullptr;
+	uint32_t width = 0;
+};
+
+std::vector<MicroTexFileRecord> s_microRecords;
+bool s_microFileParsed = false;
+std::unordered_map<std::string, MicroTexCacheItem> s_microTexCache;
+
+std::string ToLowerStr(const std::string &s)
+{
+	std::string out = s;
+	for (char &ch : out)
+		ch = char(std::tolower(static_cast<unsigned char>(ch)));
+	return out;
+}
+
+MicroTexCacheItem AcquireMicroTexture(oapi::VulkanClient *gc, const char *fname)
+{
+	if (!gc || !fname || !fname[0])
+		return {};
+
+	const std::string key = ToLowerStr(fname);
+	const auto it = s_microTexCache.find(key);
+	if (it != s_microTexCache.end())
+		return it->second;
+
+	MicroTexCacheItem item{};
+	if (SURFHANDLE hTex = gc->clbkLoadTexture(fname, 0)) {
+		item.tex = reinterpret_cast<VkSurfNative *>(hTex);
+		DWORD w = 0, h = 0;
+		if (gc->clbkGetSurfaceSize(hTex, &w, &h) && w > 0)
+			item.width = w;
+		else
+			item.width = 512u;
+	}
+	s_microTexCache.emplace(key, item);
+	return item;
+}
 
 const VkNMVERTEX kDotBillboardVtx[4] = {
 	{ 0.0f, -1.0f,  1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 0.0f },
@@ -97,6 +148,8 @@ double WrapAngle2Pi(double a)
 VkSurfNative *VkVPlanet::dotTex = nullptr;
 VkGpuBuffer VkVPlanet::dotVb{};
 VkGpuBuffer VkVPlanet::dotIb{};
+VkSurfNative *VkVPlanet::cloudMicroTex = nullptr;
+VkSurfNative *VkVPlanet::cloudMicroNorm = nullptr;
 
 void VkVPlanet::GlobalInit(oapi::VulkanClient *gc)
 {
@@ -112,11 +165,37 @@ void VkVPlanet::GlobalInit(oapi::VulkanClient *gc)
 		dotVb.UploadStatic(*ctx, kDotBillboardVtx, sizeof(kDotBillboardVtx), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
 		dotIb.UploadStatic(*ctx, kDotBillboardIdx, sizeof(kDotBillboardIdx), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
 	}
+
+	VkTileManager::GlobalInit(gc);
+	ParseMicroTexturesFile(gc);
+
+	if (SURFHANDLE hCM = gc->clbkLoadTexture("cloud1.dds", 0))
+		cloudMicroTex = reinterpret_cast<VkSurfNative *>(hCM);
+	if (SURFHANDLE hCN = gc->clbkLoadTexture("cloud1_norm.dds", 0))
+		cloudMicroNorm = reinterpret_cast<VkSurfNative *>(hCN);
 }
 
 void VkVPlanet::GlobalExit(oapi::VulkanClient *gc)
 {
+	VkTileManager::GlobalExit(gc);
+
 	if (gc) {
+		if (cloudMicroTex) {
+			gc->clbkReleaseTexture(reinterpret_cast<SURFHANDLE>(cloudMicroTex));
+			cloudMicroTex = nullptr;
+		}
+		if (cloudMicroNorm) {
+			gc->clbkReleaseTexture(reinterpret_cast<SURFHANDLE>(cloudMicroNorm));
+			cloudMicroNorm = nullptr;
+		}
+		for (auto &kv : s_microTexCache) {
+			if (kv.second.tex)
+				gc->clbkReleaseTexture(reinterpret_cast<SURFHANDLE>(kv.second.tex));
+		}
+		s_microTexCache.clear();
+		s_microRecords.clear();
+		s_microFileParsed = false;
+
 		if (dotTex) {
 			gc->clbkReleaseTexture(reinterpret_cast<SURFHANDLE>(dotTex));
 			dotTex = nullptr;
@@ -126,6 +205,11 @@ void VkVPlanet::GlobalExit(oapi::VulkanClient *gc)
 			dotIb.Destroy(*ctx);
 		}
 	} else {
+		cloudMicroTex = nullptr;
+		cloudMicroNorm = nullptr;
+		s_microTexCache.clear();
+		s_microRecords.clear();
+		s_microFileParsed = false;
 		dotTex = nullptr;
 		dotVb = {};
 		dotIb = {};
@@ -182,6 +266,10 @@ VkVPlanet::VkVPlanet(OBJHANDLE _hObj, const VkScene *scene)
 		const int meshResPreset = g_vkConfig ? std::clamp(g_vkConfig->MeshRes, 0, 1) : 1;
 		const int gridRes = 1 << (4 + meshResPreset);
 		surfmgr2 = std::make_unique<VkSurfManager2>(gc, hObj, scn, size, int(maxPatchRes), gridRes, this);
+		LoadMicroTextures();
+	} else {
+		LoadAtmoConfig();
+		surfmgr = std::make_unique<VkSurfManager>(this, hObj, std::min(int(physicsPatchRes), 8));
 	}
 
 	bool cfgClouds = true;
@@ -207,28 +295,217 @@ VkVPlanet::VkVPlanet(OBJHANDLE _hObj, const VkScene *scene)
 			if (const DWORD *pCfgMaxLvl = static_cast<const DWORD *>(gc->GetConfigParam(CFGPRM_SURFACEMAXLEVEL)))
 				cMaxLvl = std::min(cMaxLvl, int(*pCfgMaxLvl));
 			cloudmgr2 = std::make_unique<VkCloudManager2>(gc, hObj, scn, size, cMaxLvl, 32, this);
+		} else {
+			int cMaxLvl = ReadObjParam<int>(hObj, OBJPRM_PLANET_CLOUDMAXLEVEL, 8);
+			if (const DWORD *pCfgMaxLvl = static_cast<const DWORD *>(gc->GetConfigParam(CFGPRM_SURFACEMAXLEVEL)))
+				cMaxLvl = std::min(cMaxLvl, int(*pCfgMaxLvl));
+			cloudmgr = std::make_unique<VkCloudManager>(this, hObj, std::min(cMaxLvl, 8));
+			if (ReadObjParam<bool>(hObj, OBJPRM_PLANET_CLOUDMICROTEX, false)) {
+				cloudMicroAlt0 = ReadObjParam<double>(hObj, OBJPRM_PLANET_CLOUDMICROALTMIN, 0.0);
+				cloudMicroAlt1 = ReadObjParam<double>(hObj, OBJPRM_PLANET_CLOUDMICROALTMAX, 0.0);
+			}
+		}
+	}
+
+	if (ReadObjParam<bool>(hObj, OBJPRM_PLANET_HASRINGS, false)) {
+		const double ringMin = ReadObjParam<double>(hObj, OBJPRM_PLANET_RINGMINRAD, 0.0);
+		const double ringMax = ReadObjParam<double>(hObj, OBJPRM_PLANET_RINGMAXRAD, 0.0);
+		if (ringMax > ringMin && ringMin > 0.0) {
+			ringmgr = std::make_unique<VkRingManager>(this, ringMin, ringMax);
+			if (!ringmgr->HasRing())
+				ringmgr.reset();
 		}
 	}
 
 	ParsePlanetConfig(oapiGetObjectFileName(hObj));
 
 	char path[MAX_PATH]{};
-	bHasTextures = false;
+	bHasTextures = (surfmgr && surfmgr->IsLoaded());
 	if (gc->PlanetTexturePath(GetName(), path) && DirectoryExistsA(path))
 		bHasTextures = true;
 
 	std::string texFile = std::string(GetName()) + ".tex";
 	if (gc->PlanetTexturePath(texFile.c_str(), path) && PathExistsA(path))
 		bHasTextures = true;
+	if (gc->TexturePath(texFile.c_str(), path) && PathExistsA(path))
+		bHasTextures = true;
 
 	if (!bHasTextures)
 		VkLogWarn("VkVPlanet: surface textures not found for '%s'", GetName());
+
+	UpdateBoundingBox();
 }
 
 VkVPlanet::~VkVPlanet()
 {
+	ringmgr.reset();
+	cloudmgr.reset();
+	surfmgr.reset();
 	cloudmgr2.reset();
 	surfmgr2.reset();
+}
+
+void VkVPlanet::ParseMicroTexturesFile(oapi::VulkanClient *gclient)
+{
+	(void)gclient;
+	if (s_microFileParsed)
+		return;
+	s_microFileParsed = true;
+	s_microRecords.clear();
+
+	std::ifstream fs("Config\\MicroTex.cfg");
+	if (!fs.is_open()) {
+		VkLogInfo("VkVPlanet: Config\\MicroTex.cfg not found");
+		return;
+	}
+
+	MicroTexFileRecord *cur = nullptr;
+	std::string rawLine;
+	while (std::getline(fs, rawLine)) {
+		const size_t c1 = rawLine.find("//");
+		if (c1 != std::string::npos)
+			rawLine.resize(c1);
+		const size_t c2 = rawLine.find(';');
+		if (c2 != std::string::npos)
+			rawLine.resize(c2);
+
+		const std::string line = TrimLeft(rawLine);
+		if (line.empty())
+			continue;
+
+		std::istringstream iss(line);
+		std::string key;
+		if (!(iss >> key))
+			continue;
+
+		const std::string lkey = ToLowerStr(key);
+		if (lkey == "body") {
+			std::string bodyName;
+			if (iss >> std::ws && std::getline(iss, bodyName)) {
+				while (!bodyName.empty() && std::isspace(static_cast<unsigned char>(bodyName.back())))
+					bodyName.pop_back();
+				if (!bodyName.empty()) {
+					s_microRecords.push_back(MicroTexFileRecord{});
+					cur = &s_microRecords.back();
+					cur->body = ToLowerStr(bodyName);
+				}
+			}
+		} else if (cur && lkey == "normals") {
+			int val = 0;
+			if (iss >> val)
+				cur->bNormals = (val != 0);
+		} else if (cur && lkey == "level") {
+			int lvl = -1;
+			std::string texName;
+			double res = 1.0;
+			if ((iss >> lvl >> texName >> res) && lvl >= 0 && lvl < 3) {
+				cur->texName[lvl] = texName;
+				cur->res[lvl] = res;
+			}
+		}
+	}
+
+	VkLogInfo("VkVPlanet: parsed Config\\MicroTex.cfg (%zu bodies)", s_microRecords.size());
+}
+
+void VkVPlanet::LoadMicroTextures()
+{
+	microCfg = MicroTexConfig{};
+	if (!gc)
+		return;
+	if (!s_microFileParsed)
+		ParseMicroTexturesFile(gc);
+
+	const std::string bodyKey = ToLowerStr(GetName());
+	const MicroTexFileRecord *match = nullptr;
+	for (const MicroTexFileRecord &rec : s_microRecords) {
+		if (rec.body == bodyKey) {
+			match = &rec;
+			break;
+		}
+	}
+	if (!match)
+		return;
+
+	microCfg.bNormals = match->bNormals;
+	bool allLoaded = true;
+	for (int i = 0; i < 3; ++i) {
+		if (match->texName[i].empty()) {
+			allLoaded = false;
+			continue;
+		}
+		const MicroTexCacheItem item = AcquireMicroTexture(gc, match->texName[i].c_str());
+		microCfg.levels[i].tex = item.tex;
+		microCfg.levels[i].width = item.width;
+		microCfg.levels[i].res = match->res[i];
+		if (!item.tex)
+			allLoaded = false;
+	}
+	microCfg.bEnabled = allLoaded;
+}
+
+bool VkVPlanet::HasMicroTextures() const
+{
+	if (!microCfg.bEnabled)
+		return false;
+	if (g_vkConfig && g_vkConfig->MicroMode == 0)
+		return false;
+	return MicroView(0) != VK_NULL_HANDLE &&
+		MicroView(1) != VK_NULL_HANDLE &&
+		MicroView(2) != VK_NULL_HANDLE;
+}
+
+int VkVPlanet::MicroBlendMode() const
+{
+	return g_vkConfig ? std::clamp(g_vkConfig->BlendMode, 0, 2) : 1;
+}
+
+VkImageView VkVPlanet::MicroView(int lvl) const
+{
+	if (lvl < 0 || lvl >= 3 || !gc)
+		return VK_NULL_HANDLE;
+	VkSurfNative *t = microCfg.levels[lvl].tex;
+	if (!t || !gc->IsValidSurface(t))
+		return VK_NULL_HANDLE;
+	return t->GetImageView();
+}
+
+double VkVPlanet::MicroRepeats(int lvl) const
+{
+	if (lvl < 0 || lvl >= 3)
+		return 1.0;
+	const MicroTexLayer &layer = microCfg.levels[lvl];
+	if (!layer.tex || layer.width == 0 || layer.res <= 0.0 || size <= 0.0)
+		return 1.0;
+	return std::max(1.0, std::round((kPi * size * layer.res) / double(layer.width)));
+}
+
+VkImageView VkVPlanet::CloudMicroView()
+{
+	return (gc && cloudMicroTex && gc->IsValidSurface(cloudMicroTex))
+		? cloudMicroTex->GetImageView()
+		: VK_NULL_HANDLE;
+}
+
+VkImageView VkVPlanet::CloudMicroNormView()
+{
+	return (gc && cloudMicroNorm && gc->IsValidSurface(cloudMicroNorm))
+		? cloudMicroNorm->GetImageView()
+		: VK_NULL_HANDLE;
+}
+
+void VkVPlanet::UpdateBoundingBox()
+{
+	VkVObject::UpdateBoundingBox();
+	double effRad = size + std::max(0.0, maxelev);
+	if (cloudmgr || cloudmgr2)
+		effRad = std::max(effRad, size + rprm.cloudalt);
+	if (ringmgr && ringmgr->HasRing())
+		effRad = std::max(effRad, size * ringmgr->OuterRad());
+	const float r = float(effRad);
+	BBox.min = oapi::FVECTOR4(-r, -r, -r, 1.0f);
+	BBox.max = oapi::FVECTOR4(r, r, r, 1.0f);
+	BBox.bs = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, r);
 }
 
 void VkVPlanet::ParsePlanetConfig(const char *fname)
@@ -315,7 +592,22 @@ bool VkVPlanet::Update(bool bMainScene)
 {
 	if (!active)
 		return false;
-	return VkVObject::Update(bMainScene);
+	if (!VkVObject::Update(bMainScene))
+		return false;
+
+	if (cloudmgr) {
+		const double alt = cdist - size;
+		double lvl = 0.0;
+		if (cloudMicroAlt1 > cloudMicroAlt0)
+			lvl = (cloudMicroAlt1 - alt) / (cloudMicroAlt1 - cloudMicroAlt0);
+		cloudmgr->SetMicroLevel(std::clamp(lvl, 0.0, 1.0));
+	}
+	if (ringmgr) {
+		CheckResolution();
+		const uint32_t rres = (patchres <= 3) ? 0u : ((patchres <= 4) ? 1u : 2u);
+		ringmgr->SetMeshRes(rres);
+	}
+	return true;
 }
 
 void VkVPlanet::CheckResolution()
@@ -346,7 +638,11 @@ bool VkVPlanet::GetMinMaxDistance(float *zmin, float *zmax, float *dmin)
 
 	const VECTOR3 dir = scn ? scn->GetCameraGDir() : _V(0.0, 0.0, 1.0);
 	const double d = dotp(dir, cpos);
-	const double effMaxRad = size + std::max(0.0, maxelev);
+	double effMaxRad = size + std::max(0.0, maxelev);
+	if (cloudmgr || cloudmgr2)
+		effMaxRad = std::max(effMaxRad, size + rprm.cloudalt);
+	if (ringmgr && ringmgr->HasRing())
+		effMaxRad = std::max(effMaxRad, size * ringmgr->OuterRad());
 	*dmin = float(std::max(1.0, cdist - effMaxRad));
 	*zmin = float(std::max(1.0, d - effMaxRad));
 	*zmax = float(std::max(1e3, d + effMaxRad));
@@ -374,7 +670,7 @@ void VkVPlanet::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 		return;
 	}
 
-	if (cloudmgr2)
+	if (cloudmgr || cloudmgr2)
 		rprm.cloudrot = WrapAngle2Pi(ReadObjParam<double>(hObj, OBJPRM_PLANET_CLOUDROTATION, 0.0));
 
 	bUseZBuf = true;
@@ -412,7 +708,8 @@ void VkVPlanet::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 		surfmgr2->SetElevMode(elevMode);
 		bSpherical = (elevMode == eVkElevMode::Spherical);
 	} else {
-		bSpherical = true;
+		bSpherical = false;
+		bUseZBuf = (cdist < 1.8 * size);
 	}
 
 	double ambLevel = 0.05;
@@ -447,15 +744,41 @@ void VkVPlanet::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 	frameUBO.atmoColor = oapi::FVECTOR4(atmoTint.x, atmoTint.y, atmoTint.z, float(atmoVisualAlt));
 	frameUBO.horizonColor = oapi::FVECTOR4(horizonTint.x, horizonTint.y, horizonTint.z, trGamma);
 	frameUBO.flags0 = oapi::FVECTOR4(0.0f, 1.0f, 0.0f, bSpherical ? 1.0f : 0.0f);
-	frameUBO.flags1 = oapi::FVECTOR4(bAtm ? 1.0f : 0.0f, nightScale, cloudmgr2 ? 1.0f : 0.0f, trExpo);
+	frameUBO.flags1 = oapi::FVECTOR4(bAtm ? 1.0f : 0.0f, nightScale, (cloudmgr || cloudmgr2) ? 1.0f : 0.0f, trExpo);
+	for (int i = 0; i < 3; ++i)
+		frameUBO.vMSc[i] = oapi::FVECTOR4(0.0f, 0.0f, 1.0f, 1.0f);
+	frameUBO.flags2 = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 0.0f);
 
+	if (cmd != VK_NULL_HANDLE) {
+		auto ensureShaderRead = [this, cmd](VkSurfNative *surf) {
+			if (surf && gc->IsValidSurface(surf) && surf->GetImageView() != VK_NULL_HANDLE &&
+			    surf->GetLayout() != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+			{
+				surf->TransitionToShaderRead(cmd);
+			}
+		};
+		ensureShaderRead(cloudMicroTex);
+		ensureShaderRead(cloudMicroNorm);
+		for (int i = 0; i < 3; ++i)
+			ensureShaderRead(microCfg.levels[i].tex);
+	}
+
+	if (ringmgr) {
+		const uint32_t rres = (patchres <= 3) ? 0u : ((patchres <= 4) ? 1u : 2u);
+		ringmgr->SetMeshRes(rres);
+		ringmgr->Prepare(cmd);
+	}
 	if (cloudmgr2) {
 		MATRIX4 dmCloud = dmWorld;
 		cloudmgr2->Prepare(cmd, dmCloud, bUseZBuf, rprm);
+	} else if (cloudmgr) {
+		cloudmgr->Prepare(cmd, size + rprm.cloudalt, std::min(patchres, 8), rprm.cloudrot);
 	}
 	if (surfmgr2) {
 		MATRIX4 dmSurf = dmWorld;
 		surfmgr2->Prepare(cmd, dmSurf, bUseZBuf, rprm);
+	} else if (surfmgr) {
+		surfmgr->Prepare(cmd, size, std::min(patchres, 8), 0.0);
 	}
 }
 
@@ -469,8 +792,31 @@ bool VkVPlanet::Render(VkCommandBuffer cmd)
 		return true;
 	}
 
+	double maxVisRad = size + std::max(0.0, maxelev);
+	if (cloudmgr || cloudmgr2)
+		maxVisRad = std::max(maxVisRad, size + rprm.cloudalt);
+	if (ringmgr && ringmgr->HasRing())
+		maxVisRad = std::max(maxVisRad, size * ringmgr->OuterRad());
+
+	bool pushedFrustum = false;
+	if (!bUseZBuf || (cdist + maxVisRad > 2.5e8)) {
+		const double d = dotp(scn->GetCameraGDir(), cpos);
+		const double farTarget = std::max(double(scn->GetCameraFarPlane()), std::max(1e3, d + maxVisRad * 1.1));
+		double nearTarget = double(scn->GetCameraNearPlane());
+		if (!bUseZBuf && cdist > maxVisRad * 1.001) {
+			nearTarget = std::max(2.0, d - maxVisRad * 1.1);
+			if (farTarget > nearTarget * 1e5)
+				nearTarget = std::max(2.0, farTarget * 1e-5);
+		}
+		const_cast<VkScene *>(scn)->PushCameraFrustumLimits(float(nearTarget), float(farTarget));
+		pushedFrustum = true;
+	}
+
+	if (ringmgr && ringmgr->HasRing())
+		ringmgr->Render(cmd, false);
+
 	uint32_t cloudvis = 0;
-	if (cloudmgr2) {
+	if (cloudmgr || cloudmgr2) {
 		const double cloudrad = size + rprm.cloudalt;
 		if (cdist < cloudrad)
 			cloudvis |= 1u;
@@ -478,22 +824,39 @@ bool VkVPlanet::Render(VkCommandBuffer cmd)
 			cloudvis |= 2u;
 	}
 
-	if (cloudmgr2 && (cloudvis & 1u)) {
-		MATRIX4 dmCloud = dmWorld;
-		cloudmgr2->SetRenderMode(true, false);
-		cloudmgr2->Render(cmd, dmCloud, false, rprm);
+	if (cloudvis & 1u) {
+		if (cloudmgr2) {
+			MATRIX4 dmCloud = dmWorld;
+			cloudmgr2->SetRenderMode(true, false);
+			cloudmgr2->Render(cmd, dmCloud, false, rprm);
+		} else if (cloudmgr) {
+			cloudmgr->Render(cmd, size + rprm.cloudalt, std::min(patchres, 8), VkPlanetPass::CloudsBelow, 1.0f, cloudmgr->MicroLevel(), rprm.cloudrot);
+		}
 	}
 
 	if (surfmgr2) {
 		MATRIX4 dmSurf = dmWorld;
 		surfmgr2->Render(cmd, dmSurf, bUseZBuf, rprm);
+	} else if (surfmgr) {
+		surfmgr->Render(cmd, size, std::min(patchres, 8), bUseZBuf ? VkPlanetPass::SurfaceZ : VkPlanetPass::SurfaceNoZ);
 	}
 
-	if (cloudmgr2 && (cloudvis & 2u)) {
-		MATRIX4 dmCloud = dmWorld;
-		cloudmgr2->SetRenderMode(false, bUseZBuf);
-		cloudmgr2->Render(cmd, dmCloud, bUseZBuf, rprm);
+	if (cloudvis & 2u) {
+		if (cloudmgr2) {
+			MATRIX4 dmCloud = dmWorld;
+			cloudmgr2->SetRenderMode(false, bUseZBuf);
+			cloudmgr2->Render(cmd, dmCloud, bUseZBuf, rprm);
+		} else if (cloudmgr) {
+			const VkPlanetPass cpass = bUseZBuf ? VkPlanetPass::CloudsAboveZ : VkPlanetPass::CloudsAboveNoZ;
+			cloudmgr->Render(cmd, size + rprm.cloudalt, std::min(patchres, 8), cpass, 1.0f, cloudmgr->MicroLevel(), rprm.cloudrot);
+		}
 	}
+
+	if (ringmgr && ringmgr->HasRing())
+		ringmgr->Render(cmd, true);
+
+	if (pushedFrustum)
+		const_cast<VkScene *>(scn)->PopCameraFrustumLimits();
 
 	return true;
 }

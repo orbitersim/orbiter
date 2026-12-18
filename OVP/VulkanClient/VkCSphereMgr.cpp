@@ -6,6 +6,7 @@
 // ==============================================================
 
 #include "VkCSphereMgr.h"
+#include "VkTexArchive.h"
 #include "VulkanClient.h"
 #include "VkContext.h"
 #include "VkSwapchain.h"
@@ -13,34 +14,16 @@
 #include "VkScene.h"
 #include "VkLog.h"
 #include <algorithm>
-#include <cctype>
 #include <cstdio>
-#include <fstream>
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
-
-struct DdsSpan {
-	size_t offset = 0;
-	size_t size = 0;
-};
 
 struct alignas(16) CelSpherePC {
 	oapi::FMATRIX4 mWVP;
 	float color[4];
 };
 static_assert(sizeof(CelSpherePC) == 80, "CelSphere push constant must be 80 bytes");
-
-static bool EndsWithTexIgnoreCase(const std::string &s)
-{
-	if (s.size() < 4)
-		return false;
-	const size_t n = s.size();
-	return std::tolower(static_cast<unsigned char>(s[n - 4])) == '.' &&
-	       std::tolower(static_cast<unsigned char>(s[n - 3])) == 't' &&
-	       std::tolower(static_cast<unsigned char>(s[n - 2])) == 'e' &&
-	       std::tolower(static_cast<unsigned char>(s[n - 1])) == 'x';
-}
 } // namespace
 
 VkCSphereMgr::~VkCSphereMgr()
@@ -78,36 +61,6 @@ void VkCSphereMgr::Destroy(VkContext *ctx)
 	ownerCtx = nullptr;
 }
 
-bool VkCSphereMgr::ResolveTexFile(oapi::VulkanClient &client, const char *relPath, std::string &outFullPath) const
-{
-	if (!relPath || !relPath[0])
-		return false;
-
-	char fullBuf[MAX_PATH]{};
-	std::string base(relPath);
-	if (!EndsWithTexIgnoreCase(base)) {
-		const std::string withTex = base + ".tex";
-		if (client.TexturePath(withTex.c_str(), fullBuf) && fullBuf[0]) {
-			std::ifstream probe(fullBuf, std::ios::binary);
-			if (probe.is_open()) {
-				outFullPath = fullBuf;
-				return true;
-			}
-		}
-	}
-
-	fullBuf[0] = '\0';
-	if (client.TexturePath(base.c_str(), fullBuf) && fullBuf[0]) {
-		std::ifstream probe(fullBuf, std::ios::binary);
-		if (probe.is_open()) {
-			outFullPath = fullBuf;
-			return true;
-		}
-	}
-
-	return false;
-}
-
 bool VkCSphereMgr::Load(
 	oapi::VulkanClient &client,
 	const char *texRelPath,
@@ -125,44 +78,16 @@ bool VkCSphereMgr::Load(
 		return false;
 
 	std::string fullPath;
-	if (!ResolveTexFile(client, texRelPath, fullPath)) {
+	if (!VkTexArchive::ResolveTexPath(client, texRelPath, false, fullPath)) {
 		VkLogWarn("VkCSphereMgr: unable to locate texture archive '%s'", texRelPath);
 		return false;
 	}
 
-	std::ifstream file(fullPath, std::ios::binary | std::ios::ate);
-	if (!file.is_open()) {
-		VkLogErr("VkCSphereMgr: failed to open '%s'", fullPath.c_str());
+	VkTexArchive texArchive;
+	if (!texArchive.LoadFromFile(fullPath.c_str(), "VkCSphereMgr"))
 		return false;
-	}
 
-	const std::streamoff fileLen = file.tellg();
-	if (fileLen <= 0) {
-		VkLogWarn("VkCSphereMgr: empty archive '%s'", fullPath.c_str());
-		return false;
-	}
-
-	std::vector<uint8_t> archive(static_cast<size_t>(fileLen));
-	file.seekg(0, std::ios::beg);
-	if (!file.read(reinterpret_cast<char *>(archive.data()), fileLen)) {
-		VkLogErr("VkCSphereMgr: failed to read '%s'", fullPath.c_str());
-		return false;
-	}
-
-	std::vector<DdsSpan> spans;
-	size_t cursor = 0;
-	while (cursor + 128 <= archive.size()) {
-		size_t ddsSize = 0;
-		if (!VkSurfNative::ComputeDdsByteSize(archive.data() + cursor, archive.size() - cursor, ddsSize) || ddsSize == 0)
-			break;
-		spans.push_back({ cursor, ddsSize });
-		cursor += ddsSize;
-	}
-
-	if (spans.empty()) {
-		VkLogErr("VkCSphereMgr: no valid DDS tiles inside '%s'", fullPath.c_str());
-		return false;
-	}
+	const size_t spanCount = texArchive.Count();
 
 	static constexpr int kNpLevel5[] = { 4 };
 	static constexpr int kNpLevel6[] = { 4, 8 };
@@ -175,37 +100,37 @@ bool VkCSphereMgr::Load(
 	uint32_t nband = 0;
 	const int *npTable = nullptr;
 
-	if (spans.size() >= 501) {
+	if (spanCount >= 501) {
 		level = 8;
 		startIdx = 137;
 		tileCount = 364;
 		nband = 8;
 		npTable = kNpLevel8;
-	} else if (spans.size() >= 137) {
+	} else if (spanCount >= 137) {
 		level = 7;
 		startIdx = 37;
 		tileCount = 100;
 		nband = 4;
 		npTable = kNpLevel7;
-	} else if (spans.size() >= 37) {
+	} else if (spanCount >= 37) {
 		level = 6;
 		startIdx = 13;
 		tileCount = 24;
 		nband = 2;
 		npTable = kNpLevel6;
-	} else if (spans.size() >= 13) {
+	} else if (spanCount >= 13) {
 		level = 5;
 		startIdx = 5;
 		tileCount = 8;
 		nband = 1;
 		npTable = kNpLevel5;
-	} else if (spans.size() >= 5) {
+	} else if (spanCount >= 5) {
 		level = 4;
 		startIdx = 3;
 		tileCount = 2;
 	} else {
-		level = int(spans.size());
-		startIdx = spans.size() - 1;
+		level = int(spanCount);
+		startIdx = spanCount - 1;
 		tileCount = 1;
 	}
 
@@ -264,18 +189,13 @@ bool VkCSphereMgr::Load(
 	}
 
 	auto attachTile = [&](size_t spanIdx, size_t slotIdx, uint32_t bandIdx, const oapi::FMATRIX4 &mPatch) -> bool {
-		if (spanIdx >= spans.size())
+		if (spanIdx >= spanCount)
 			return false;
-		const DdsSpan &sp = spans[spanIdx];
 		char dbgName[160]{};
 		std::snprintf(dbgName, sizeof(dbgName), "%s#%zu", texRelPath, spanIdx);
-		VkSurfNative *surf = VkSurfNative::LoadFromDdsMemory(
-			*ctx, *swap, archive.data() + sp.offset, sp.size, dbgName, 0, fullPath.c_str());
-		if (!surf || surf->GetImageView() == VK_NULL_HANDLE) {
-			if (surf && surf->DecRef())
-				delete surf;
+		VkSurfNative *surf = texArchive.CreateSurface(*ctx, *swap, spanIdx, dbgName, 0);
+		if (!surf)
 			return false;
-		}
 
 		VkDescriptorImageInfo dii{};
 		dii.sampler     = sampler;

@@ -67,6 +67,9 @@ set(VKCLIENT_SOURCES
   VkPlanetRenderer.cpp
   VkSpherePatch.cpp
   VkZTreeMgr.cpp
+  VkTexArchive.cpp
+  VkRingMgr.cpp
+  VkTileMgr.cpp
   VkTileMgr2.cpp
   VkSurfMgr2.cpp
   VkCloudMgr2.cpp
@@ -106,6 +109,9 @@ set(VKCLIENT_HEADERS
   VkSpherePatch.h
   VkQTree.h
   VkZTreeMgr.h
+  VkTexArchive.h
+  VkRingMgr.h
+  VkTileMgr.h
   VkTileMgr2.h
   VkTileMgr2_imp.hpp
   VkSurfMgr2.h
@@ -157,6 +163,10 @@ set(VKCLIENT_SHADERS
   Shaders/NewPlanetBasic.frag
   Shaders/NewPlanetBasicVertSpv.h
   Shaders/NewPlanetBasicFragSpv.h
+  Shaders/PlanetRing.vert
+  Shaders/PlanetRing.frag
+  Shaders/PlanetRingVertSpv.h
+  Shaders/PlanetRingFragSpv.h
 )
 
 set(VKCLIENT_API_HEADERS
