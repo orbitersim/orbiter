@@ -18,11 +18,22 @@ public:
     InputPin<Pin::type::ButtonPressed> ToggleColour;
     InputPin<Pin::type::Axis> Intensity;
 
+    void RegisterPins() override;
+    void UpdateOutputs(bool dryrun) override;
+
+};
+
+DECLARE_MODE_NODE(NodeHUDMode)
+
+class NodeHUDMode : public Node
+{
+public:
+    DECLARE_NODE_TRAITS(NodeHUDMode, "HUD mode")
+
     OutputPin<Pin::type::Button> OutOrbit;
     OutputPin<Pin::type::Button> OutSurface;
     OutputPin<Pin::type::Button> OutDocking;
 
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;
-
 };

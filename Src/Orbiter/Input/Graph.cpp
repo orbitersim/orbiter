@@ -959,6 +959,7 @@ void ControllerGraph::GlobalInit()
     nodeFactory.Register<NodeHat2Buttons>();
     nodeFactory.Register<NodeSequence>();
     nodeFactory.Register<NodeHUDCtl>();
+    nodeFactory.Register<NodeHUDMode>();
     nodeFactory.Register<NodeCustomActionGroup>();
     nodeFactory.Register<NodeDLatch>();
     nodeFactory.Register<NodeInvert>();

@@ -14,9 +14,6 @@ void NodeHUDCtl::RegisterPins()
     RegisterPin("Docking mode", Docking);
     RegisterPin("Cycle colour", ToggleColour);
     RegisterPinWithDefault("Intensity", Intensity, 1.0f);
-    RegisterPin("Orbit", OutOrbit);
-    RegisterPin("Surface", OutSurface);
-    RegisterPin("Docking", OutDocking);
 }
 
 void NodeHUDCtl::UpdateOutputs(bool dryrun)
@@ -50,7 +47,18 @@ void NodeHUDCtl::UpdateOutputs(bool dryrun)
     if(fabs(Intensity - currentIntensity) > 0.01) {
         g_pane->SetHUDIntens(Intensity);
     }
+}
 
+
+void NodeHUDMode::RegisterPins()
+{
+    RegisterPin("Orbit", OutOrbit);
+    RegisterPin("Surface", OutSurface);
+    RegisterPin("Docking", OutDocking);
+}
+
+void NodeHUDMode::UpdateOutputs(bool dryrun)
+{
     int mode = g_pane->GetHUDMode();
     OutOrbit   = mode == HUD_ORBIT;
     OutDocking = mode == HUD_DOCKING;
