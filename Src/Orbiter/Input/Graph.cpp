@@ -142,10 +142,17 @@ void ControllerGraph::DeleteNode(Node *node) {
 
 void ControllerGraph::UpdateActionsMap() {
     actionsMap.clear();
+    modesMap.clear();
+
     for(auto &node: nodes) {
         if(node->IsAction()) {
             for(auto &i: node->inputs) {
                 actionsMap[node->GetTypeName()].push_back({i.displayname, i.name, i.ptype});
+            }
+        }
+        if(node->IsMode()) {
+            for(auto &o: node->outputs) {
+                modesMap[node->GetTypeName()].push_back({o.displayname, o.name, o.ptype});
             }
         }
     }

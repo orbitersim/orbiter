@@ -1,4 +1,6 @@
 #pragma once
+// FIXME: Disabled because it's getting too complex to handle every combinations
+#if 0
 #include "GraphWizard.h"
  
 #include <functional>
@@ -171,3 +173,4 @@ inline std::string Describe(const WizardConfig &cfg, const InputAssignment &self
 }
  
 }
+#endif

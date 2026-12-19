@@ -48,6 +48,18 @@ static std::string ActionName(ControllerGraph *graph, const WizardConfig::Action
     return name + " / " + b.action.pinName;
 }
 
+// Display name of a binding condition ("Mode node / output")
+static std::string ConditionName(ControllerGraph *graph, const std::string &nodeType, const std::string &pinName)
+{
+    if (!graph->HasActionNode(nodeType))
+        return nodeType + " / " + pinName; // mode node not (or no longer) in the graph
+    std::string name = graph->GetActionNode(nodeType)->name;
+    for (auto &mode : graph->GetModesMap()[nodeType])
+        if (mode.internalname == pinName)
+            return name + " / " + mode.displayname;
+    return name + " / " + pinName;
+}
+
 static void ConflictIcon(const std::string &text)
 {
     if (text.empty()) return;
@@ -1009,8 +1021,9 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
 
     ImGui::SeparatorText("Actions mapping");
 
-    if (ImGui::BeginTable("ActionsTable", 8, tflags)) {
+    if (ImGui::BeginTable("ActionsTable", 9, tflags)) {
         ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+        ImGui::TableSetupColumn("Mode", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Action group", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, 110.0f);
@@ -1036,8 +1049,40 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             ImGui::TableSetColumnIndex(0);
             ModifierCombo(binding.modifier);
 
-            // Action group
+            // Mode condition (optional): the binding only applies while the selected mode output is active
             ImGui::TableSetColumnIndex(1);
+            {
+                auto &modesMap = graph->GetModesMap();
+                const bool hasCondition = !binding.condition.nodeType.empty() && !binding.condition.pinName.empty();
+                const std::string preview = hasCondition
+                    ? ConditionName(graph, binding.condition.nodeType, binding.condition.pinName)
+                    : std::string("Always");
+
+                if (TableCombo("##Mode", preview.c_str())) {
+                    if (ImGui::Selectable("Always", !hasCondition)) {
+                        binding.condition.nodeType.clear();
+                        binding.condition.pinName.clear();
+                    }
+
+                    for (auto &[group, modes] : modesMap) {
+                        ImGui::SeparatorText(graph->GetActionNode(group)->name.c_str());
+                        for (auto &mode : modes) {
+                            const bool selected = binding.condition.nodeType == group
+                                               && binding.condition.pinName == mode.internalname;
+                            const std::string label = mode.displayname + "##" + group + "/" + mode.internalname;
+                            if (ImGui::Selectable(label.c_str(), selected)) {
+                                binding.condition.nodeType = group;
+                                binding.condition.pinName = mode.internalname;
+                            }
+                        }
+                    }
+
+                    ImGui::EndCombo();
+                }
+            }
+
+            // Action group
+            ImGui::TableSetColumnIndex(2);
             const auto nodeName = [this, graph](const std::string& type) {
                 return graph->GetActionNode(type)->name.c_str();
             };
@@ -1056,7 +1101,7 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             }
 
             // Action
-            ImGui::TableSetColumnIndex(2);
+            ImGui::TableSetColumnIndex(3);
             Pin::type pinType = Pin::type::Any; // Used in the next column
 
             auto groupIt = actionsMap.find(binding.action.nodeType);
@@ -1095,9 +1140,9 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             }
 
             // Assignment
-            ImGui::TableSetColumnIndex(3);
+            ImGui::TableSetColumnIndex(4);
             auto namer = [graph](const WizardConfig::ActionBinding &b) { return ActionName(graph, b); };
-            ConflictIcon(WizardConflicts::Describe(wcfg, binding.input, namer));
+//            ConflictIcon(WizardConflicts::Describe(wcfg, binding.input, namer));
 
             switch(pinType) {
                 case Pin::type::Button:
@@ -1117,21 +1162,21 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             }
 
             // Hold
-            ImGui::TableSetColumnIndex(4);
+            ImGui::TableSetColumnIndex(5);
             ImGui::BeginDisabled(binding.modifier == WizardConfig::Modifier::Any);
             CenteredCheckbox("##Hold", &binding.hold);
             ImGui::EndDisabled();
 
             // Invert
-            ImGui::TableSetColumnIndex(5);
+            ImGui::TableSetColumnIndex(6);
             CenteredCheckbox("##Invert", &binding.invert);
 
             // Controller name
-            ImGui::TableSetColumnIndex(6);
+            ImGui::TableSetColumnIndex(7);
             ImGui::TextUnformatted(binding.input.GetControllerName());
 
             // Deletion
-            ImGui::TableSetColumnIndex(7);
+            ImGui::TableSetColumnIndex(8);
 
             if (ImGui::SmallButton(ICON_FA_TRASH_CAN)) {
                 wcfg.actions.erase(wcfg.actions.begin() + i);
@@ -1211,7 +1256,7 @@ void GraphWizard::DrawKeyBindings(ControllerGraph *graph)
             // Button
             ImGui::TableSetColumnIndex(2);
             auto namer = [graph](const WizardConfig::ActionBinding &b) { return ActionName(graph, b); };
-            ConflictIcon(WizardConflicts::Describe(wcfg, keybind.input, namer));
+//            ConflictIcon(WizardConflicts::Describe(wcfg, keybind.input, namer));
             AssignButton("##Button", keybind.input);
 
             // Hold
@@ -2087,13 +2132,60 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     src = seq->GetOutputPinFromName("oMod2then1");
     graph->LinkPins(dst, src);
 
+    // Filters for mode gating
+    std::map<Pin *, NodeFilter *> modeGates;
+    auto ResolveCondition = [&](const WizardConfig::ActionBinding *b, Pin *&modePin) {
+        modePin = NULL;
+        if(!b || (b->condition.nodeType.empty() && b->condition.pinName.empty())) return true;
+
+        Node *modeNode = NULL;
+        if(!b->condition.nodeType.empty() && !b->condition.pinName.empty() && graph->HasActionNode(b->condition.nodeType)) {
+            modeNode = graph->GetActionNode(b->condition.nodeType);
+            if(modeNode->IsMode()) {
+                modePin = modeNode->GetOutputPinFromName(b->condition.pinName.c_str());
+            }
+        }
+        if(!modePin) {
+            oapiAddNotification(OAPINOTIF_WARNING, "Mode condition not found, binding ignored",
+                                ConditionName(graph, b->condition.nodeType, b->condition.pinName).c_str());
+            return false;
+        }
+        modeNode->enabled = true;
+        return true;
+    };
 
 
     // From a modifier and input assignment, return the pin that provides the value
     // It will either return the joystick output pin or
     // link the joystick output to a filtering node and return the filtered pin
-    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, bool hold, bool invert, InputAssignment &ia) -> Pin * {
+    // When binding is not NULL and has a mode condition, the value is also gated by that mode
+    auto GetFilteredPinSrc = [&](WizardConfig::Modifier modifier, bool hold, bool invert, InputAssignment &ia, const WizardConfig::ActionBinding *binding) -> Pin * {
         if(!ia.IsAssigned()) return NULL;
+
+        // Resolve the condition first so nothing is created for a binding that won't be applied
+        Pin *modePin = NULL;
+        if(!ResolveCondition(binding, modePin)) return NULL;
+
+        Pin::type ptype = Pin::type::Button;
+        if(ia.IsAxis()) ptype = Pin::type::Axis;
+        if(ia.IsHat()) ptype = Pin::type::Hat;
+
+        // Gate a value with the mode condition (no-op without condition)
+        auto Gate = [&](Pin *value) -> Pin * {
+            if(!modePin) return value;
+
+            NodeFilter *&gate = modeGates[modePin];
+            if(!gate) {
+                gate = graph->AddDefaultNode<NodeFilter>();
+                graph->LinkPins(gate->GetInputPinFromName("enable"), modePin);
+                modeGates[modePin] = gate;
+            }
+            Pin *in = gate->CreateNewInput(ptype);
+            graph->LinkPins(in, value);
+            graph->UpdatePinMapping(gate);
+            return &gate->outputs.back();
+        };
+
 
         Pin *joyout = GetInputAssignmentPin(ia);
         joyout = GetPossiblyInvertedPin(joyout, invert);
@@ -2127,20 +2219,22 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
                 break;
             case WizardConfig::Modifier::Any:
                 // Ignore hold with Any modifier since it wouldn't do anything
-                return joyout;
+                return Gate(joyout);
                 break;
             default: assert(0);
         }
         
-        Pin::type ptype = Pin::type::Button;
-        if(ia.IsAxis()) ptype = Pin::type::Axis;
-        if(ia.IsHat()) ptype = Pin::type::Hat;
+//        Pin::type ptype = Pin::type::Button;
+//        if(ia.IsAxis()) ptype = Pin::type::Axis;
+//        if(ia.IsHat()) ptype = Pin::type::Hat;
 
         Pin *in = filter->CreateNewInput(ptype);
         graph->LinkPins(in, joyout);
         graph->UpdatePinMapping(filter);
         Pin *out = &filter->outputs.back();
 
+        // Mode gate
+        out = Gate(out);
 
         // Route through DLatch node for hold buttons
         if(hold) {
@@ -2156,8 +2250,9 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
 
     for(auto &binding: wcfg.actions) {
         if(binding.action.nodeType.empty() || binding.action.pinName.empty()) continue;
+        if(!graph->HasActionNode(binding.action.nodeType)) continue;
 
-        Pin *src = GetFilteredPinSrc(binding.modifier, binding.hold, binding.invert, binding.input);
+        Pin *src = GetFilteredPinSrc(binding.modifier, binding.hold, binding.invert, binding.input, &binding);
         if(src) {
             Node *node = graph->GetActionNode(binding.action.nodeType);
             node->enabled = true;
@@ -2172,7 +2267,8 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
     for(auto &keybind: wcfg.keybinds) {
         if(keybind.bind.key == 0) continue;
 
-        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.hold, false, keybind.input);
+        // TODO: add mode to key bindings
+        Pin *src = GetFilteredPinSrc(keybind.modifier, keybind.hold, false, keybind.input, NULL);
         if(src) {
             kb->enabled = true;
             Pin *dst = kb->CreateNewKeyBinding(keybind.bind);

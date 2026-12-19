@@ -118,6 +118,8 @@ public:
     };
     std::map<std::string, std::vector<ActionName>> actionsMap;
     std::map<std::string, std::vector<ActionName>> &GetActionsMap() { return actionsMap; }
+    std::map<std::string, std::vector<ActionName>> modesMap;
+    std::map<std::string, std::vector<ActionName>> &GetModesMap() { return modesMap; }
     void UpdateActionsMap();
 
     std::unordered_map<Node*, int> nodeGeneration;
