@@ -25,6 +25,7 @@ void NodeRCSCtl::UpdateOutputs(bool dryrun)
 
 void NodeRCSMode::RegisterPins()
 {
+    RegisterPin("Off", off);
     RegisterPin("RCS translation", translation);
     RegisterPin("RCS rotation", rotation);
 }
@@ -32,6 +33,7 @@ void NodeRCSMode::RegisterPins()
 void NodeRCSMode::UpdateOutputs(bool dryrun)
 {
     int mode = g_focusobj->AttMode();
+    off = mode == 0;
     rotation = (mode & 1) !=0;
     translation = (mode & 2) !=0;
 }

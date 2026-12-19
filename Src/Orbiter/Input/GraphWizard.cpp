@@ -41,11 +41,11 @@ static ImGuiID assignActiveId;
 
 static std::string ActionName(ControllerGraph *graph, const WizardConfig::ActionBinding &b)
 {
-    std::string name = graph->GetActionNode(b.nodeType)->name;
-    for (auto &action : graph->GetActionsMap()[b.nodeType])
-        if (action.internalname == b.pinName)
+    std::string name = graph->GetActionNode(b.action.nodeType)->name;
+    for (auto &action : graph->GetActionsMap()[b.action.nodeType])
+        if (action.internalname == b.action.pinName)
             return name + " / " + action.displayname;
-    return name + " / " + b.pinName;
+    return name + " / " + b.action.pinName;
 }
 
 static void ConflictIcon(const std::string &text)
@@ -160,18 +160,20 @@ void WizardConfig::ToJSON(crude_json::value &out) {
 
     crude_json::value actionsArray = crude_json::array();
 
-    for (auto &action : actions) {
+    for (auto &binding : actions) {
         crude_json::value tmp;
 
-        tmp["nodeType"] = action.nodeType;
-        tmp["pinName"] = action.pinName;
-        tmp["modifier"] = std::to_string((int)action.modifier);
-        tmp["hold"] = action.hold;
-        tmp["invert"] = action.invert;
+        tmp["nodeType"] = binding.action.nodeType;
+        tmp["pinName"] = binding.action.pinName;
+        tmp["conditionNodeType"] = binding.condition.nodeType;
+        tmp["conditionPinName"] = binding.condition.pinName;
+        tmp["modifier"] = std::to_string((int)binding.modifier);
+        tmp["hold"] = binding.hold;
+        tmp["invert"] = binding.invert;
 
-        if (action.input.IsAssigned()) {
+        if (binding.input.IsAssigned()) {
             crude_json::value input;
-            action.input.ToJSON(input);
+            binding.input.ToJSON(input);
             tmp["input"] = input;
         }
 
@@ -211,21 +213,23 @@ bool WizardConfig::FromJSON(crude_json::value &in, std::function<Node *(int)> no
 
     if (in.contains("actions") && in["actions"].is_array()) {
         for (auto &entry : in["actions"].get<crude_json::array>()) {
-            ActionBinding action;
+            ActionBinding binding;
 
-            action.nodeType = entry["nodeType"].get<std::string>();
-            action.pinName = entry["pinName"].get<std::string>();
-            action.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
-            action.hold = entry["hold"].get<bool>();
-            action.invert = entry["invert"].get<bool>();
+            binding.action.nodeType = entry["nodeType"].get<std::string>();
+            binding.action.pinName = entry["pinName"].get<std::string>();
+            binding.condition.nodeType = entry["conditionNodeType"].get<std::string>();
+            binding.condition.pinName = entry["conditionPinName"].get<std::string>();
+            binding.modifier = (Modifier)std::stoi(entry["modifier"].get<std::string>());
+            binding.hold = entry["hold"].get<bool>();
+            binding.invert = entry["invert"].get<bool>();
 
             if (entry.contains("input")) {
                 InputAssignment tmp;
                 if (tmp.FromJSON(entry["input"], nodeFromId))
-                    action.input = tmp;
+                    binding.input = tmp;
             }
 
-            actions.push_back(std::move(action));
+            actions.push_back(std::move(binding));
         }
     }
 
@@ -469,9 +473,9 @@ std::optional<AxisAssignment> InputDetector::DetectAxis()
 
 WizardConfig::ActionBinding *GraphWizard::GetLegacyAction(const char *pinName)
 {
-    for(auto &action: wcfg.actions) {
-        if(action.nodeType == NodeTraits<NodeLegacyControls>::TypeName && action.pinName == pinName) {
-            return &action;
+    for(auto &binding: wcfg.actions) {
+        if(binding.action.nodeType == NodeTraits<NodeLegacyControls>::TypeName && binding.action.pinName == pinName) {
+            return &binding;
         }
     }
     return NULL;
@@ -1038,13 +1042,13 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
                 return graph->GetActionNode(type)->name.c_str();
             };
 
-            const char* groupPreview = binding.nodeType.empty() ? "Select group..." : nodeName(binding.nodeType);
+            const char* groupPreview = binding.action.nodeType.empty() ? "Select group..." : nodeName(binding.action.nodeType);
 
             if (TableCombo("##Group", groupPreview)) {
                 for (auto &[group, actions] : actionsMap) {
-                    if (ImGui::Selectable(nodeName(group), binding.nodeType == group)) {
-                        binding.nodeType = group;
-                        binding.pinName.clear();
+                    if (ImGui::Selectable(nodeName(group), binding.action.nodeType == group)) {
+                        binding.action.nodeType = group;
+                        binding.action.pinName.clear();
                     }
                 }
 
@@ -1055,27 +1059,27 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             ImGui::TableSetColumnIndex(2);
             Pin::type pinType = Pin::type::Any; // Used in the next column
 
-            auto groupIt = actionsMap.find(binding.nodeType);
+            auto groupIt = actionsMap.find(binding.action.nodeType);
             if (groupIt != actionsMap.end()) {
                 auto &groupActions = groupIt->second;
 
                 // binding uses a stable pinName. Recover the display name
                 // and take that opportunity to get the pin type for the action as well
-                const char *displayname = binding.pinName.c_str();
+                const char *displayname = binding.action.pinName.c_str();
                 for (auto &action : groupActions) {
-                    if(action.internalname == binding.pinName) {
+                    if(action.internalname == binding.action.pinName) {
                         displayname = action.displayname.c_str();
                         pinType = action.type;
                         break;
                     }
                 }
 
-                const char* actionPreview = binding.pinName.empty() ? "Select action..." : displayname;
+                const char* actionPreview = binding.action.pinName.empty() ? "Select action..." : displayname;
 
                 if (TableCombo("##Action", actionPreview)) {
                     for (auto &action : groupActions) {
-                        if (ImGui::Selectable(action.displayname.c_str(), binding.pinName == action.internalname)) {
-                            binding.pinName = action.internalname;
+                        if (ImGui::Selectable(action.displayname.c_str(), binding.action.pinName == action.internalname)) {
+                            binding.action.pinName = action.internalname;
                         }
                     }
 
@@ -1598,8 +1602,8 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             if(detected) {
                 if(!ia) {
                     WizardConfig::ActionBinding binding;
-                    binding.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
-                    binding.pinName = pinName;
+                    binding.action.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
+                    binding.action.pinName = pinName;
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
                     binding.hold = false;
@@ -1688,8 +1692,8 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
                 if(detected) {
                     if(!iaAltBtn) {
                         WizardConfig::ActionBinding binding;
-                        binding.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
-                        binding.pinName = altPinName;
+                        binding.action.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
+                        binding.action.pinName = altPinName;
                         binding.modifier = WizardConfig::Modifier::Any;
                         binding.input = *detected;
                         binding.hold = false;
@@ -1719,8 +1723,8 @@ bool GraphWizard::DrawWizard(ControllerGraph *graph)
             if(detected) {
                 if(!iaHat) {
                     WizardConfig::ActionBinding binding;
-                    binding.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
-                    binding.pinName = hatPinName;
+                    binding.action.nodeType = NodeTraits<NodeLegacyControls>::TypeName;
+                    binding.action.pinName = hatPinName;
                     binding.modifier = WizardConfig::Modifier::Any;
                     binding.input = *detected;
                     binding.hold = false;
@@ -2150,14 +2154,14 @@ void GraphWizard::CreateGraphFromWizard(ControllerGraph *graph)
         return out;
     };
 
-    for(auto &action: wcfg.actions) {
-        if(action.nodeType.empty() || action.pinName.empty()) continue;
+    for(auto &binding: wcfg.actions) {
+        if(binding.action.nodeType.empty() || binding.action.pinName.empty()) continue;
 
-        Pin *src = GetFilteredPinSrc(action.modifier, action.hold, action.invert, action.input);
+        Pin *src = GetFilteredPinSrc(binding.modifier, binding.hold, binding.invert, binding.input);
         if(src) {
-            Node *node = graph->GetActionNode(action.nodeType);
+            Node *node = graph->GetActionNode(binding.action.nodeType);
             node->enabled = true;
-            Pin *dst = node->GetInputPinFromName(action.pinName.c_str());
+            Pin *dst = node->GetInputPinFromName(binding.action.pinName.c_str());
             graph->LinkPins(dst, src);
         }
     }

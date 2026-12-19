@@ -158,7 +158,7 @@ inline std::string Describe(const WizardConfig &cfg, const InputAssignment &self
     };
  
     for (const auto &a : cfg.actions)
-        if (!a.nodeType.empty() && !a.pinName.empty())
+        if (!a.action.nodeType.empty() && !a.action.pinName.empty())
             compare(a.input, a.modifier, a.hold, actionName(a));
  
     for (size_t i = 0; i < cfg.keybinds.size(); ++i) {

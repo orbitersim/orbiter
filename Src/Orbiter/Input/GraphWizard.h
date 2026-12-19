@@ -227,16 +227,26 @@ public:
     };
 
     struct ActionBinding {
-        std::string nodeType;
-        std::string pinName;
+        // Action node/pin activated by this binding
+        struct {
+            std::string nodeType;
+            std::string pinName;
+        } action;
+        // Mode node/pin used as a condition for the binding
+        struct {
+            std::string nodeType;
+            std::string pinName;
+        } condition;
         Modifier modifier;
         InputAssignment input;
         bool hold = false;
         bool invert = false;
 
         bool IsEmpty() {
-            return nodeType.empty()
-            && pinName.empty()
+            return action.nodeType.empty()
+            && action.pinName.empty()
+            && condition.nodeType.empty()
+            && condition.pinName.empty()
             && !input.IsAssigned()
             && modifier == Modifier::None
             && !hold

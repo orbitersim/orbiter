@@ -27,6 +27,7 @@ class NodeRCSMode : public Node
 public:
     DECLARE_NODE_TRAITS(NodeRCSMode, "RCS mode")
 
+    OutputPin<Pin::type::Button> off;
     OutputPin<Pin::type::Button> translation;
     OutputPin<Pin::type::Button> rotation;
 

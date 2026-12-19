@@ -783,14 +783,13 @@ NodeCustomActionGroup *ControllerGraph::CreateCustomActionGroup(const char *stab
     for(auto &node: nodes) {
         NodeCustomActionGroup *ag = dynamic_cast<NodeCustomActionGroup *>(node.get());
         if(ag && ag->stablename == stablename) {
-            ag->ReconcileDesc(desc);
+            ag->ReconcileDesc(name, desc);
             return ag;
         }
     }
 
     auto node = std::make_unique<NodeCustomActionGroup>();
-    node->InitFromDesc(name, desc, nodeidgen++);
-    node->stablename = stablename;
+    node->InitFromDesc(name, stablename, desc, nodeidgen++);
     NodeCustomActionGroup *ret = node.get();
     AddNode(std::move(node));
 

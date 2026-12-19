@@ -2,8 +2,9 @@
 
 #pragma once
 
-void NodeCustomActionGroup::InitFromDesc(const char *n, ActionDesc *desc, int nodeid)
+void NodeCustomActionGroup::InitFromDesc(const char *n, const char *stable, ActionDesc *desc, int nodeid)
 {
+    stablename = stable;
     id = nodeid;
     pinidgen = (id << 16) + 1;
     grayed = false;
@@ -38,8 +39,10 @@ bool NodeCustomActionGroup::AddCustomAction(const ActionDesc *desc) {
     return true;
 }
 
-void NodeCustomActionGroup::ReconcileDesc(ActionDesc *desc)
+void NodeCustomActionGroup::ReconcileDesc(const char *n, ActionDesc *desc)
 {
+    name = n;
+
     ActionDesc *backup = desc;
 
     // Update the names if they changed since the last save (e.g. locale change)
