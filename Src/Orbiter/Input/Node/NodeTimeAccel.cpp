@@ -5,7 +5,7 @@ extern Orbiter *g_pOrbiter;
 
 void NodeTimeAccel::RegisterPins()
 {
-    RegisterPinWithDefault("Select", select, true);
+    RegisterPinWithDefault("Master select", select, true);
     RegisterPin("Toggle pause", pause);
     RegisterPin("Increment time warp", inc);
     RegisterPin("Decrement time warp", dec);

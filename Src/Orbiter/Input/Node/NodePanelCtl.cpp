@@ -7,23 +7,22 @@ extern TimeData td;
 
 void NodePanelCtl::RegisterPins()
 {
-    // FIXME: will need better names...
-    RegisterPinWithDefault("Select", select, true);
-    RegisterPin("Go left", switchleft);
-    RegisterPin("Go right", switchright);
-    RegisterPin("Go up", switchup);
-    RegisterPin("Go down", switchdown);
-    RegisterPin("Switch Hat", switchhat);
+    RegisterPinWithDefault("Master select", select, true);
+    RegisterPin("Move left", switchleft);
+    RegisterPin("Move right", switchright);
+    RegisterPin("Move up", switchup);
+    RegisterPin("Move down", switchdown);
+    RegisterPin("Hat movement", switchhat);
 
-    RegisterPin("Shift X", shiftx);
-    RegisterPin("Shift Y", shifty);
-    RegisterPin("Shift Hat", shifthat);
+    RegisterPin("Horizontal scroll", shiftx);
+    RegisterPin("Vertical scroll", shifty);
+    RegisterPin("Hat scrolling", shifthat);
 
     RegisterPin("No panel", nopanel);
-    RegisterPin("MFD only", mfdonly);
+    RegisterPin("Glass cockpit", mfdonly);
     RegisterPin("2D panel", panel2d);
     RegisterPin("Virtual cockpit", virtualcockpit);
-    RegisterPin("Toggle panel", togglepanel);
+    RegisterPin("Toggle panel mode", togglepanel);
 }
 
 void NodePanelCtl::UpdateOutputs(bool dryrun)

@@ -6,7 +6,7 @@ extern Pane *g_pane;
 void NodeHUDCtl::RegisterPins()
 {
     // /!\ Show must be the first pin registered
-    RegisterPinWithDefault("Show", Show, true);
+    RegisterPinWithDefault("Show (hold)", Show, true);
     RegisterPin("Toggle on/off", Toggle);
     RegisterPin("Switch mode", Switch);
     RegisterPin("Orbit mode", Orbit);

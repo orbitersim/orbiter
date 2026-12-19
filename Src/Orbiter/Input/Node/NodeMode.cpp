@@ -20,7 +20,7 @@ void NodeMode::RegisterPins()
         }
     };
 
-    RegisterPin("Open menu", open);
+    RegisterPin("Open menu (hold)", open);
     RegisterPin("Next", next);
     RegisterPin("Previous", prev);
     RegisterNewOutputPin("New out", Pin::type::Button);

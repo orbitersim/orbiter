@@ -5,7 +5,7 @@ extern Vessel *g_focusobj;
 
 void NodeAFCtl::RegisterPins()
 {
-    RegisterPinWithDefault("Select", select, true);
+    RegisterPinWithDefault("Master select", select, true);
     RegisterPin("Elevator", elevator);
     RegisterPin("Rudder", rudder);
     RegisterPin("Aileron", aileron);
@@ -42,9 +42,9 @@ void NodeAFCtl::AddAFCtrl(float ctrl[6])
 
 void NodeAFMode::RegisterPins()
 {
-    RegisterPin("Elevator", elevator);
-    RegisterPin("Rudder", rudder);
-    RegisterPin("Aileron", aileron);
+    RegisterPin("Elevator enabled", elevator);
+    RegisterPin("Rudder enabled", rudder);
+    RegisterPin("Aileron enabled", aileron);
 }
 
 void NodeAFMode::UpdateOutputs(bool dryrun)

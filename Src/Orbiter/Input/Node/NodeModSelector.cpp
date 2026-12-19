@@ -2,11 +2,11 @@
 
 void NodeModSelector::RegisterPins()
 {
-    RegisterPin("Mod1", iMod1);
-    RegisterPin("Mod2", iMod2);
+    RegisterPin("A", iMod1);
+    RegisterPin("B", iMod2);
     RegisterPin("None", oNone);
-    RegisterPin("Mod1", oMod1);
-    RegisterPin("Mod2", oMod2);
+    RegisterPin("A only", oMod1);
+    RegisterPin("B only", oMod2);
     RegisterPin("Both", oMod12);
 }
 

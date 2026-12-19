@@ -7,7 +7,7 @@ DECLARE_NODE(NodeModSelector)
 class NodeModSelector : public Node
 {
 public:
-    DECLARE_NODE_TRAITS(NodeModSelector, "Mod selector")
+    DECLARE_NODE_TRAITS(NodeModSelector, "Decoder")
 
     InputPin<Pin::type::Button> iMod1;
     InputPin<Pin::type::Button> iMod2;

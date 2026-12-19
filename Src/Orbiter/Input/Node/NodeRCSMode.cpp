@@ -5,7 +5,7 @@ extern Vessel *g_focusobj;
 
 void NodeRCSCtl::RegisterPins()
 {
-    RegisterPinWithDefault("Select", select, true);
+    RegisterPinWithDefault("Master select", select, true);
     RegisterPin("Translation", translation);
     RegisterPin("Rotation", rotation);
     RegisterPin("Off", off);
@@ -26,8 +26,8 @@ void NodeRCSCtl::UpdateOutputs(bool dryrun)
 void NodeRCSMode::RegisterPins()
 {
     RegisterPin("Off", off);
-    RegisterPin("RCS translation", translation);
-    RegisterPin("RCS rotation", rotation);
+    RegisterPin("Translation", translation);
+    RegisterPin("Rotation", rotation);
 }
 
 void NodeRCSMode::UpdateOutputs(bool dryrun)

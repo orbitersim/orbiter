@@ -2,10 +2,10 @@
 
 void NodeSequence::RegisterPins()
 {
-    RegisterPin("Mod1", iMod1);
-    RegisterPin("Mod2", iMod2);
-    RegisterPin("Mod1>2", oMod1then2);
-    RegisterPin("Mod2>1", oMod2then1);
+    RegisterPin("A", iMod1);
+    RegisterPin("B", iMod2);
+    RegisterPin("A>B", oMod1then2);
+    RegisterPin("B>A", oMod2then1);
 }
 
 void NodeSequence::UpdateOutputs(bool dryrun)

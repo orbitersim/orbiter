@@ -8,7 +8,7 @@ extern Vessel *g_focusobj;
 
 void NodeKeyBinds::RegisterPins()
 {
-    RegisterNewInputPin("New bind", Pin::type::ButtonPressed);
+    RegisterNewInputPin("New binding", Pin::type::ButtonPressed);
 
     // Node::FromJSON saves the template to be able to recover Pin id's, we still need add the Pins
     if(jsonTemplate) {

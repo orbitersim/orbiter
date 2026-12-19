@@ -5,7 +5,7 @@ extern Vessel *g_focusobj;
 
 void NodeRCSPrograms::RegisterPins()
 {
-    RegisterPinWithDefault("Select", select, true);
+    RegisterPinWithDefault("Master select", select, true);
     RegisterPin("Prograde", prograde);
     RegisterPin("Retrograde", retrograde);
     RegisterPin("Normal +", normal);

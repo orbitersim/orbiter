@@ -8,9 +8,9 @@ extern TimeData td;
 
 void NodeThrusters::RegisterPins()
 {
-    RegisterPinWithDefault("Select", select, true);
-    RegisterPin("Main/retro", mainretro);
-    RegisterPin("Hover", hover);
+    RegisterPinWithDefault("Master select", select, true);
+    RegisterPin("Main/retro engine", mainretro);
+    RegisterPin("Hover engine", hover);
     RegisterPin("Pitch", pitch);
     RegisterPin("Yaw", yaw);
     RegisterPin("Bank", bank);
