@@ -35,6 +35,7 @@ class HST: public VESSEL3 {
 public:
 	enum DoorStatus { DOOR_CLOSED, DOOR_OPEN, DOOR_CLOSING, DOOR_OPENING } ant_status, hatch_status, array_status;
 	HST (OBJHANDLE hObj, int fmodel);
+	~HST();
 	void DefineAnimations (void);
 	void ActivateAntenna (DoorStatus action);
 	void RevertAntenna (void);

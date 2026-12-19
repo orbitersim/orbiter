@@ -5,6 +5,8 @@
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -SAFESEH:NO")
 FetchContent_MakeAvailable(imgui)
 FetchContent_MakeAvailable(implot)
+FetchContent_MakeAvailable(SDL3)
+FetchContent_MakeAvailable(nodeedit)
 
 # Sources for all Orbiter executable targets
 set(common_src
@@ -17,7 +19,6 @@ set(common_src
 	Element.cpp
 	elevmgr.cpp
 	Help.cpp
-	Input.cpp
 	Keymap.cpp
 	LightEmitter.cpp
 	Mesh.cpp
@@ -110,7 +111,6 @@ set(common_src
 # Graphics utils
 	D3d7util.cpp
 	D3dmath.cpp
-	Di7frame.cpp
 # Utils
 	Log.cpp
 	Memstat.cpp
@@ -140,10 +140,11 @@ set(Orbiter_common_libs
 	${HTMLHELP_LIB}
 	$<TARGET_FILE:Orbitersdk>
 	$<TARGET_FILE:DlgCtrl>
+    SDL3::SDL3
+    nodeedit
 )
 set(Orbiter_libs
 	dxguid.lib
-	dinput8.lib
 )
 
 set(Orbiter_depends
@@ -154,17 +155,19 @@ set(Orbiter_depends
 # Orbiter executable (graphics server version)
 add_executable(Orbiter ${common_src})
 
+add_subdirectory(Input)
+
 set_target_properties(Orbiter
 	PROPERTIES
 	LINK_FLAGS "/SUBSYSTEM:CONSOLE /ENTRY:WinMainCRTStartup"
 	RUNTIME_OUTPUT_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
 	OUTPUT_NAME Orbiter
 	VS_DEBUGGER_WORKING_DIRECTORY ${ORBITER_BINARY_ROOT_DIR}
-	COMPILE_DEFINITIONS "NOGRAPHICS;DIRECTINPUT_VERSION=0x0800"
+	COMPILE_DEFINITIONS "NOGRAPHICS"
 	FOLDER Core
 )
 
-target_include_directories(Orbiter PUBLIC ${Orbiter_includes} ${TRACY_CLIENT_INCLUDE} ${imgui_SOURCE_DIR}/ ${imgui_SOURCE_DIR}/backends ${implot_SOURCE_DIR}/)
+target_include_directories(Orbiter PUBLIC ${Orbiter_includes} ${TRACY_CLIENT_INCLUDE} ${nodeedit_SOURCE_DIR}/ ${imgui_SOURCE_DIR}/ ${imgui_SOURCE_DIR}/backends ${implot_SOURCE_DIR}/)
 
 target_link_libraries(Orbiter ${Orbiter_common_libs} ${Orbiter_libs} ${TRACY_CLIENT})
 
