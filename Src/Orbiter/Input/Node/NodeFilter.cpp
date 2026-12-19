@@ -48,9 +48,9 @@ void NodeFilter::ToJSON(crude_json::value &out)
     if(inputs.size() > 1) { // There is always the "enable" pin
         crude_json::value dynInputs;
         for(auto &input: inputs) {
-            if(input.name != "enable") {
+            if(input.stablename != "enable") {
                 crude_json::value entry;
-                entry["name"] = input.name;
+                entry["name"] = input.stablename;
                 entry["displayname"] = input.displayname;
                 entry["type"] = std::to_string((int)input.ptype);
 
@@ -64,7 +64,7 @@ void NodeFilter::ToJSON(crude_json::value &out)
         crude_json::value dynOutputs;
         for(auto &output: outputs) {
             crude_json::value entry;
-            entry["name"] = output.name;
+            entry["name"] = output.stablename;
             entry["displayname"] = output.displayname;
             entry["type"] = std::to_string((int)output.ptype);
 

@@ -9,7 +9,7 @@ void NodeCustomActionGroup::InitFromDesc(const char *n, const char *stable, Acti
     pinidgen = (id << 16) + 1;
     grayed = false;
     initialized = true;
-    name = n;
+    displayname = n;
 
     while(desc->name) {
         if(!AddCustomAction(desc)) {
@@ -41,7 +41,7 @@ bool NodeCustomActionGroup::AddCustomAction(const ActionDesc *desc) {
 
 void NodeCustomActionGroup::ReconcileDesc(const char *n, ActionDesc *desc)
 {
-    name = n;
+    displayname = n;
 
     ActionDesc *backup = desc;
 
@@ -154,7 +154,7 @@ void NodeCustomActionGroup::DisableOutputs() {
 void NodeCustomActionGroup::ToJSON(crude_json::value &out)
 {
     out["typename"] = "NodeCustomActionGroup";
-    out["actiongroupname"] = name;
+    out["actiongroupname"] = displayname;
     out["id"] = std::to_string(id);
     out["enabled"] = enabled;
     out["pinidgen"] = std::to_string(pinidgen);
@@ -174,7 +174,7 @@ void NodeCustomActionGroup::ToJSON(crude_json::value &out)
         Pin &n = action.pin;
         crude_json::value pin;
         pin["id"] = std::to_string((ptrdiff_t)n.id.AsPointer());
-        pin["name"] = n.name;
+        pin["name"] = n.stablename;
         pin["displayname"] = n.displayname;
         pin["type"] = std::to_string((int)n.ptype);
         pin["inputid"] = std::to_string(action.id);
@@ -190,16 +190,16 @@ void NodeCustomActionGroup::RegisterPins()
     if(jsonTemplate->contains("inputs")) {
         grayed = true;
         stablename = (*jsonTemplate)["stablename"].get<std::string>();
-        name = (*jsonTemplate)["actiongroupname"].get<std::string>();
+        displayname = (*jsonTemplate)["actiongroupname"].get<std::string>();
         for(auto &i: (*jsonTemplate)["inputs"].get<crude_json::array>()) {
-            std::string jsonname = i["name"].get<std::string>();
+            std::string stablename = i["name"].get<std::string>();
             std::string displayname = i["displayname"].get<std::string>();
             enum Pin::type jsontype = (enum Pin::type)stoi(i["type"].get<std::string>());
             int inputid = stoi(i["inputid"].get<std::string>());
             int eventtype = stoi(i["eventtype"].get<std::string>());
 
             ed::PinId id = std::stoi(i["id"].get<std::string>());
-            inputs.emplace_back(jsonname, displayname, jsontype, Pin::kind::Input, this, id);
+            inputs.emplace_back(stablename, displayname, jsontype, Pin::kind::Input, this, id);
             actions.emplace_back(NodeAction{inputid, eventtype, inputs.back(), false});
         }
     }

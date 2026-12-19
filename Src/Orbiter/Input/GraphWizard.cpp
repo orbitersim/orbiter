@@ -41,9 +41,9 @@ static ImGuiID assignActiveId;
 
 static std::string ActionName(ControllerGraph *graph, const WizardConfig::ActionBinding &b)
 {
-    std::string name = graph->GetActionNode(b.action.nodeType)->name;
+    std::string name = graph->GetActionNode(b.action.nodeType)->displayname;
     for (auto &action : graph->GetActionsMap()[b.action.nodeType])
-        if (action.internalname == b.action.pinName)
+        if (action.stablename == b.action.pinName)
             return name + " / " + action.displayname;
     return name + " / " + b.action.pinName;
 }
@@ -53,9 +53,9 @@ static std::string ConditionName(ControllerGraph *graph, const std::string &node
 {
     if (!graph->HasActionNode(nodeType))
         return nodeType + " / " + pinName; // mode node not (or no longer) in the graph
-    std::string name = graph->GetActionNode(nodeType)->name;
+    std::string name = graph->GetActionNode(nodeType)->displayname;
     for (auto &mode : graph->GetModesMap()[nodeType])
-        if (mode.internalname == pinName)
+        if (mode.stablename == pinName)
             return name + " / " + mode.displayname;
     return name + " / " + pinName;
 }
@@ -1065,14 +1065,14 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
                     }
 
                     for (auto &[group, modes] : modesMap) {
-                        ImGui::SeparatorText(graph->GetActionNode(group)->name.c_str());
+                        ImGui::SeparatorText(graph->GetActionNode(group)->displayname.c_str());
                         for (auto &mode : modes) {
                             const bool selected = binding.condition.nodeType == group
-                                               && binding.condition.pinName == mode.internalname;
-                            const std::string label = mode.displayname + "##" + group + "/" + mode.internalname;
+                                               && binding.condition.pinName == mode.stablename;
+                            const std::string label = mode.displayname + "##" + group + "/" + mode.stablename;
                             if (ImGui::Selectable(label.c_str(), selected)) {
                                 binding.condition.nodeType = group;
-                                binding.condition.pinName = mode.internalname;
+                                binding.condition.pinName = mode.stablename;
                             }
                         }
                     }
@@ -1084,7 +1084,7 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
             // Action group
             ImGui::TableSetColumnIndex(2);
             const auto nodeName = [this, graph](const std::string& type) {
-                return graph->GetActionNode(type)->name.c_str();
+                return graph->GetActionNode(type)->displayname.c_str();
             };
 
             const char* groupPreview = binding.action.nodeType.empty() ? "Select group..." : nodeName(binding.action.nodeType);
@@ -1112,7 +1112,7 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
                 // and take that opportunity to get the pin type for the action as well
                 const char *displayname = binding.action.pinName.c_str();
                 for (auto &action : groupActions) {
-                    if(action.internalname == binding.action.pinName) {
+                    if(action.stablename == binding.action.pinName) {
                         displayname = action.displayname.c_str();
                         pinType = action.type;
                         break;
@@ -1123,8 +1123,8 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
 
                 if (TableCombo("##Action", actionPreview)) {
                     for (auto &action : groupActions) {
-                        if (ImGui::Selectable(action.displayname.c_str(), binding.action.pinName == action.internalname)) {
-                            binding.action.pinName = action.internalname;
+                        if (ImGui::Selectable(action.displayname.c_str(), binding.action.pinName == action.stablename)) {
+                            binding.action.pinName = action.stablename;
                         }
                     }
 
@@ -1467,7 +1467,7 @@ static void DrawControllerTab(ControllerGraph *graph) {
                 continue;
 
             ImGui::PushID(jsnode->id);
-            if (ImGui::BeginTabItem(jsnode->name.c_str())) {
+            if (ImGui::BeginTabItem(jsnode->displayname.c_str())) {
                 ImGui::Text("You can calibrate each axis by clicking the %s icon next to it.", ICON_FA_WRENCH);
                 ImGui::Text("It's possible to rename the different inputs to help identifying them later.");
                 DrawControllerSetup(jsnode);

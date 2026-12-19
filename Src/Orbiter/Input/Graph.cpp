@@ -147,12 +147,12 @@ void ControllerGraph::UpdateActionsMap() {
     for(auto &node: nodes) {
         if(node->IsAction()) {
             for(auto &i: node->inputs) {
-                actionsMap[node->GetTypeName()].push_back({i.displayname, i.name, i.ptype});
+                actionsMap[node->GetTypeName()].push_back({i.displayname, i.stablename, i.ptype});
             }
         }
         if(node->IsMode()) {
             for(auto &o: node->outputs) {
-                modesMap[node->GetTypeName()].push_back({o.displayname, o.name, o.ptype});
+                modesMap[node->GetTypeName()].push_back({o.displayname, o.stablename, o.ptype});
             }
         }
     }
@@ -275,7 +275,7 @@ void ControllerGraph::DrawEditor()
     if(ImGui::BeginAnimatedCombo("##joysticks", ICON_FA_GAMEPAD" Joysticks", ImGuiComboFlags_HeightLargest)) {
         for(auto &n: nodes) {
             if(dynamic_cast<NodeJoystick *>(n.get())) {
-                if(ImGui::Checkbox(n->name.c_str(), &n->enabled)) {
+                if(ImGui::Checkbox(n->displayname.c_str(), &n->enabled)) {
                     // Don't take into account for free room checks
                     if(!n->enabled) n->placed = false;
                 }
@@ -288,7 +288,7 @@ void ControllerGraph::DrawEditor()
 	if(ImGui::BeginAnimatedCombo("##actions", ICON_FA_SLIDERS" Actions", ImGuiComboFlags_HeightLargest)) {
         for(auto &n: nodes) {
             if(n->IsAction()) {
-                if(ImGui::Checkbox(n->name.c_str(), &n->enabled)) {
+                if(ImGui::Checkbox(n->displayname.c_str(), &n->enabled)) {
                     // Don't take into account for free room checks
                     if(!n->enabled) n->placed = false;
                 }
@@ -302,7 +302,7 @@ void ControllerGraph::DrawEditor()
 	if(ImGui::BeginAnimatedCombo("##modes", ICON_FA_SLIDERS" Modes", ImGuiComboFlags_HeightLargest)) {
         for(auto &n: nodes) {
             if(n->IsMode()) {
-                if(ImGui::Checkbox(n->name.c_str(), &n->enabled)) {
+                if(ImGui::Checkbox(n->displayname.c_str(), &n->enabled)) {
                     // Don't take into account for free room checks
                     if(!n->enabled) n->placed = false;
                 }

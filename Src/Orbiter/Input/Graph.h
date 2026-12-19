@@ -113,7 +113,7 @@ public:
 
     struct ActionName {
         std::string displayname;
-        std::string internalname;
+        std::string stablename;
         Pin::type type;
     };
     std::map<std::string, std::vector<ActionName>> actionsMap;

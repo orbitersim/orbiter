@@ -71,7 +71,7 @@ class Node {
 protected:
     bool grayed = false;
 public:
-    std::string name;
+    std::string displayname;
     // Use deque to make sure pointers to Pins stay valid
     std::deque<Pin> inputs;
     std::deque<Pin> outputs;
@@ -101,15 +101,15 @@ public:
         newOut.emplace(name, name, t, Pin::kind::Output, this, pinidgen++, true);
     }
     virtual Pin *CreateNewInput(Pin::type t) {
-        char iname[64];
-        sprintf(iname, "in%d", pinidgen);
-        Pin *p = AddInput(iname, "In", t);
+        char sname[64];
+        sprintf(sname, "in%d", pinidgen);
+        Pin *p = AddInput(sname, "In", t);
         return p;
     }
     virtual Pin *CreateNewOutput(Pin::type t) {
-        char iname[64];
-        sprintf(iname, "out%d", pinidgen);
-        Pin *p = AddOutput(iname, "Out", t);
+        char sname[64];
+        sprintf(sname, "out%d", pinidgen);
+        Pin *p = AddOutput(sname, "Out", t);
         return p;
     }
 
@@ -152,10 +152,10 @@ public:
         else if constexpr (Type == Pin::type::Hat)
             ip.Bind(p->hVal);
     }
-    Pin *AddInput(const char *iname, const char *dname, Pin::type type);
-    Pin *AddOutput(const char *iname, const char *dname, Pin::type type);
-    Pin *GetInputPinFromName(const char *internalName);
-    Pin *GetOutputPinFromName(const char *internalName);
+    Pin *AddInput(const char *sname, const char *dname, Pin::type type);
+    Pin *AddOutput(const char *sname, const char *dname, Pin::type type);
+    Pin *GetInputPinFromName(const char *stablename);
+    Pin *GetOutputPinFromName(const char *stablename);
     void ComputeLayout();
     void UpdateInputs();
     void InitDefault(int id);

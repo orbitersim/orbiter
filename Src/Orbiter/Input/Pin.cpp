@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <imgui_node_editor.h>
 
-Pin::Pin(const std::string &iname, const std::string &dname, enum Pin::type t, enum Pin::kind k, Node *p, ed::PinId i, bool np) {
+Pin::Pin(const std::string &sname, const std::string &dname, enum Pin::type t, enum Pin::kind k, Node *p, ed::PinId i, bool np) {
     // Only allow "Any" on a "New" pin
     assert(np || (t != Pin::type::Any));
     id = i;
-    name = iname;
+    stablename = sname;
     displayname = dname;
     ptype = t;
     pkind = k;

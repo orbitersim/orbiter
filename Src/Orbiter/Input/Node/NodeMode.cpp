@@ -56,7 +56,7 @@ void NodeMode::ToJSON(crude_json::value &out)
         crude_json::value dynOutputs;
         for(auto &output: outputs) {
             crude_json::value entry;
-            entry["name"] = output.name;
+            entry["name"] = output.stablename;
             entry["displayname"] = output.displayname;
             entry["type"] = std::to_string((int)output.ptype);
 

@@ -38,7 +38,7 @@ void NodeKeyBinds::ToJSON(crude_json::value &out)
     int idx = 0;
     for(auto &input: inputs) {
         crude_json::value entry;
-        entry["name"] = input.name;
+        entry["name"] = input.stablename;
         entry["displayname"] = input.displayname;
 
         KeyBind &kb = keybinds[idx++];
@@ -64,9 +64,9 @@ void NodeKeyBinds::Draw(std::function<bool(const Pin *)> filter)
 
     ed::BeginNode(id);
     if(grayed) {
-        ImGui::TextDisabled("%s", name.c_str());
+        ImGui::TextDisabled("%s", displayname.c_str());
     } else {
-        ImGui::TextUnformatted(name.c_str());
+        ImGui::TextUnformatted(displayname.c_str());
     }
     ImGui::Spacing();
     ImVec2 hmin = ImGui::GetItemRectMin();

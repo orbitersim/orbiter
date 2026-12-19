@@ -2,40 +2,40 @@
 
 Node::Node(const char *n) {
     dirty = true;
-    name = n;
+    displayname = n;
 }
 
-Pin *Node::AddInput(const char *iname, const char *dname, Pin::type type) {
+Pin *Node::AddInput(const char *sname, const char *dname, Pin::type type) {
     dirty = true;
 
     if(jsonTemplate) {
         if(jsonTemplate->contains("inputs")) {
             for(auto &i: (*jsonTemplate)["inputs"].get<crude_json::array>()) {
-                std::string jsonname = i["name"].get<std::string>();
+                std::string stablename = i["name"].get<std::string>();
                 enum Pin::type jsontype = (enum Pin::type)stoi(i["type"].get<std::string>());
-                if(type == jsontype && jsonname == iname) {
+                if(type == jsontype && stablename == sname) {
                     ed::PinId id = std::stoi(i["id"].get<std::string>());
-                    inputs.emplace_back(iname, dname, type, Pin::kind::Input, this, id);
-                    return &inputs.back();;
+                    inputs.emplace_back(sname, dname, type, Pin::kind::Input, this, id);
+                    return &inputs.back();
                 }
             }
         }
     }
 
-    inputs.emplace_back(iname, dname, type, Pin::kind::Input, this, pinidgen++);
+    inputs.emplace_back(sname, dname, type, Pin::kind::Input, this, pinidgen++);
     return &inputs.back();
 }
-Pin *Node::AddOutput(const char *iname, const char *dname, Pin::type type) {
+Pin *Node::AddOutput(const char *sname, const char *dname, Pin::type type) {
     dirty = true;
 
     if(jsonTemplate) {
         if(jsonTemplate->contains("outputs")) {
             for(auto &o: (*jsonTemplate)["outputs"].get<crude_json::array>()) {
-                std::string jsonname = o["name"].get<std::string>();
+                std::string stablename = o["name"].get<std::string>();
                 enum Pin::type jsontype = (enum Pin::type)stoi(o["type"].get<std::string>());
-                if(type == jsontype && jsonname == iname) {
+                if(type == jsontype && stablename == sname) {
                     ed::PinId id = std::stoi(o["id"].get<std::string>());
-                    outputs.emplace_back(iname, dname, type, Pin::kind::Output, this, id);
+                    outputs.emplace_back(sname, dname, type, Pin::kind::Output, this, id);
                     Pin *ret = &outputs.back();
                     if(o.contains("deadzone")) {
                         float deadzone = o["deadzone"].get<crude_json::number>();
@@ -56,23 +56,23 @@ Pin *Node::AddOutput(const char *iname, const char *dname, Pin::type type) {
         }
     }
 
-    outputs.emplace_back(iname, dname, type, Pin::kind::Output, this, pinidgen++);
+    outputs.emplace_back(sname, dname, type, Pin::kind::Output, this, pinidgen++);
     return &outputs.back();
 }
 
-Pin *Node::GetInputPinFromName(const char *iname)
+Pin *Node::GetInputPinFromName(const char *sname)
 {
     for(auto &pin: inputs) {
-        if(pin.name == iname)
+        if(pin.stablename == sname)
             return &pin;
     }
     return NULL;
 }
 
-Pin *Node::GetOutputPinFromName(const char *iname)
+Pin *Node::GetOutputPinFromName(const char *sname)
 {
     for(auto &pin: outputs) {
-        if(pin.name == iname)
+        if(pin.stablename == sname)
             return &pin;
     }
     return NULL;
@@ -96,7 +96,7 @@ void Node::ComputeLayout() {
 
     bool hasInputs = false;
     bool hasOutputs = false;
-    float widthName = ImGui::CalcTextSize(name.c_str()).x;
+    float widthName = ImGui::CalcTextSize(displayname.c_str()).x;
 
     float maxWidthInput = 0.0f;
     for(Pin &input: inputs) {
@@ -154,9 +154,9 @@ void Node::Draw(std::function<bool(const Pin *)> filter) {
 
     ed::BeginNode(id);
     if(grayed) {
-        ImGui::TextDisabled("%s", name.c_str());
+        ImGui::TextDisabled("%s", displayname.c_str());
     } else {
-        ImGui::TextUnformatted(name.c_str());
+        ImGui::TextUnformatted(displayname.c_str());
     }
     ImGui::Spacing();
     ImVec2 hmin = ImGui::GetItemRectMin();
@@ -221,7 +221,7 @@ void Node::ToJSON(crude_json::value &out)
     for(auto &n: inputs) {
         crude_json::value pin;
         pin["id"] = std::to_string((ptrdiff_t)n.id.AsPointer());
-        pin["name"] = n.name;
+        pin["name"] = n.stablename;
         pin["displayname"] = n.displayname;
         pin["type"] = std::to_string((int)n.ptype);
         out["inputs"].push_back(pin);
@@ -229,7 +229,7 @@ void Node::ToJSON(crude_json::value &out)
     for(auto &n: outputs) {
         crude_json::value pin;
         pin["id"] = std::to_string((ptrdiff_t)n.id.AsPointer());
-        pin["name"] = n.name;
+        pin["name"] = n.stablename;
         pin["displayname"] = n.displayname;
         pin["type"] = std::to_string((int)n.ptype);
         if(n.context.deadzone != 0.0f)

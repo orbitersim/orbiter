@@ -190,7 +190,7 @@ void NodeJoystick::InitFromJoystick(Joystick *joy, int i)
     }
 
     guid = js->guid;
-    name = js->name;
+    displayname = js->name;
 }
 
 Pin *NodeJoystick::PinFromAxis(int axis)
@@ -236,7 +236,7 @@ void NodeJoystick::RegisterPins()
     if(jsonTemplate->contains("outputs")) {
         grayed = true;
         guid = (*jsonTemplate)["guid"].get<std::string>();
-        name = (*jsonTemplate)["lastseenname"].get<std::string>();
+        displayname = (*jsonTemplate)["displayname"].get<std::string>();
         for(auto &o: (*jsonTemplate)["outputs"].get<crude_json::array>()) {
             std::string jsonname = o["name"].get<std::string>();
             std::string displayname = o["displayname"].get<std::string>();
@@ -327,7 +327,7 @@ void NodeJoystick::Attach(Joystick *joy)
     assert(!js);
     js = joy;
     grayed = false;
-    name = js->name;
+    displayname = js->name;
 }
 
 bool NodeJoystick::CanAttach(Joystick *js) const {
@@ -364,5 +364,5 @@ void NodeJoystick::ToJSON(crude_json::value &out)
 {
     Node::ToJSON(out);
     out["guid"] = guid;
-    out["lastseenname"] = name;
+    out["displayname"] = displayname;
 }

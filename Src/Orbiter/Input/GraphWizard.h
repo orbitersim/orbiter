@@ -148,9 +148,9 @@ public:
     const char *GetControllerName() {
         return std::visit(overloaded{
             [](None &) { return "-"; },
-            [](AxisAssignment &arg)   { return arg.jsnode->name.c_str(); },
-            [](ButtonAssignment &arg) { return arg.jsnode->name.c_str(); },
-            [](HatAssignment &arg)    { return arg.jsnode->name.c_str(); },
+            [](AxisAssignment &arg)   { return arg.jsnode->displayname.c_str(); },
+            [](ButtonAssignment &arg) { return arg.jsnode->displayname.c_str(); },
+            [](HatAssignment &arg)    { return arg.jsnode->displayname.c_str(); },
         }, assignment);
     }
 

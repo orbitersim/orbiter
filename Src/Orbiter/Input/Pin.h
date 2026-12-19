@@ -49,7 +49,7 @@ public:
     Pin(Pin &&) = delete;
     Pin& operator=(Pin&&) = delete;
     ~Pin();
-    Pin(const std::string &iname, const std::string &dname, Pin::type t, Pin::kind k, Node *p, ed::PinId id, bool np = false);
+    Pin(const std::string &sname, const std::string &dname, Pin::type t, Pin::kind k, Node *p, ed::PinId id, bool np = false);
     bool operator==(const Pin &other);
     void ReadInputs();
     void Draw(std::function<bool(const Pin *)> filter);
@@ -57,7 +57,7 @@ public:
     std::function<void(Pin *)> cbContextMenu;
 
     ed::PinId id;
-    std::string name;        // Name in JSON file
+    std::string stablename;  // Name in JSON file
     std::string displayname; // Name in the editor
     Pin::type ptype;
     Pin::kind pkind;
