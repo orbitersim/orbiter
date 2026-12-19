@@ -20,6 +20,10 @@ public:
     InputPin<Pin::type::Button> elevTrimDown;
     InputPin<Pin::type::Button> rudderTrimLeft;
     InputPin<Pin::type::Button> rudderTrimRight;
+    InputPin<Pin::type::ButtonPressed> afmodeoff;
+    InputPin<Pin::type::ButtonPressed> afmodepitch;
+    InputPin<Pin::type::ButtonPressed> afmodeon;
+    InputPin<Pin::type::ButtonPressed> afmodetoggle;
 
     void RegisterPins() override;
     void UpdateOutputs(bool dryrun) override;

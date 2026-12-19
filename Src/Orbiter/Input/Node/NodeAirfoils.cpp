@@ -16,6 +16,11 @@ void NodeAFCtl::RegisterPins()
     RegisterPin("Elevator Trim Down", elevTrimDown);
     RegisterPin("Rudder Trim Left", rudderTrimLeft);
     RegisterPin("Rudder Trim Right", rudderTrimRight);
+
+    RegisterPin("Disable control surfaces", afmodeoff);
+    RegisterPin("Enable pitch control", afmodepitch);
+    RegisterPin("Enable control surfaces", afmodeon);
+    RegisterPin("Toggle control surfaces on/off", afmodetoggle);
 }
 
 void NodeAFCtl::UpdateOutputs(bool dryrun)
@@ -26,6 +31,11 @@ void NodeAFCtl::UpdateOutputs(bool dryrun)
     if(elevTrimDown)    g_focusobj->DecTrim(AIRCTRL_ELEVATORTRIM);
     if(rudderTrimRight) g_focusobj->IncTrim(AIRCTRL_RUDDERTRIM);
     if(rudderTrimLeft)  g_focusobj->DecTrim(AIRCTRL_RUDDERTRIM);
+
+    if(afmodeoff)    g_focusobj->SetADCtrlMode(0);
+    if(afmodepitch)  g_focusobj->SetADCtrlMode(1);
+    if(afmodeon)     g_focusobj->SetADCtrlMode(7);
+    if(afmodetoggle) g_focusobj->ToggleADCtrlMode();
 }
 
 void NodeAFCtl::AddAFCtrl(float ctrl[6])
