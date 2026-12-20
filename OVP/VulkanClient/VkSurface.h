@@ -70,6 +70,7 @@ constexpr DWORD OAPISURFACE_CAPTURE    = 0x10000000;
 class VkSurfNative {
 public:
 	VkSurfNative(VkContext &context, VkSwapchain &swap);
+	VkSurfNative(VkSwapchain &swap);
 	~VkSurfNative();
 
 	VkSurfNative(const VkSurfNative &) = delete;
@@ -108,6 +109,13 @@ public:
 		const char *debugName = nullptr,
 		DWORD flags = 0,
 		const char *sourcePath = nullptr);
+
+	static VkSurfNative *CreateFilled(
+		VkSwapchain *swap,
+		uint32_t width,
+		uint32_t height,
+		uint32_t abgr,
+		uint32_t nch);
 
 	bool WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFormat compfmt = VK_FORMAT_UNDEFINED);
 	bool CopyFromHBITMAP(HBITMAP hbm, int srcX, int srcY, int srcW, int srcH);

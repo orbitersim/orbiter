@@ -16,6 +16,8 @@
 
 extern __int64 g_qpcFrq;
 
+std::map<VkFormat, ddsCode> g_VkDX = {};
+
 double utiGetTime()
 {
 	__int64 qpcCurrent;
@@ -55,6 +57,31 @@ uint32_t ddsGetLevelCount(uint32_t w, uint32_t h)
 	return mips;
 }
 
+void ddsInitMap()
+{
+	g_VkDX.clear();
+	g_VkDX[VK_FORMAT_R8_UNORM]				= {   0, 0x000000FF, 0x00000000, 0x00000000, 0x00000000, false };					
+	g_VkDX[VK_FORMAT_R8G8_UNORM]			= {   0, 0x000000FF, 0x0000FF00, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R16_SINT]				= {   0, 0x0000FFFF, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R16_SFLOAT]			= { 111, 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R16G16_SFLOAT]			= { 112, 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R16G16B16A16_SFLOAT]	= { 113, 0x00000000, 0x00000000, 0x00000000, 0x00000000, true };
+	g_VkDX[VK_FORMAT_R32_SFLOAT]			= { 114, 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R32G32_SFLOAT]			= { 115, 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R32G32B32A32_SFLOAT]	= { 116, 0x00000000, 0x00000000, 0x00000000, 0x00000000, true };
+	g_VkDX[VK_FORMAT_BC1_RGBA_UNORM_BLOCK]	= { '1TXD', 0x00000000, 0x00000000, 0x00000000, 0x00000000, true };
+	g_VkDX[VK_FORMAT_BC1_RGB_UNORM_BLOCK]	= { '1TXD', 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_BC2_UNORM_BLOCK]		= { '3TXD', 0x00000000, 0x00000000, 0x00000000, 0x00000000, true };
+	g_VkDX[VK_FORMAT_BC3_UNORM_BLOCK]		= { '5TXD', 0x00000000, 0x00000000, 0x00000000, 0x00000000, true };
+	g_VkDX[VK_FORMAT_BC4_UNORM_BLOCK]		= { 'U4CB', 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_BC5_UNORM_BLOCK]		= { '2ITA', 0x00000000, 0x00000000, 0x00000000, 0x00000000, false };
+	g_VkDX[VK_FORMAT_R4G4B4A4_UNORM_PACK16] = { 0, 0x0000F000, 0x00000F00, 0x000000F0, 0x0000000F, true };
+	g_VkDX[VK_FORMAT_B4G4R4A4_UNORM_PACK16] = { 0, 0x000000F0, 0x00000F00, 0x0000F000, 0x0000000F, true };
+	g_VkDX[VK_FORMAT_A4R4G4B4_UNORM_PACK16] = { 0, 0x00000F00, 0x000000F0, 0x0000000F, 0x0000F000, true };
+	g_VkDX[VK_FORMAT_R8G8B8A8_UNORM]		= { 0, 0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000, true }; // No DDS support
+	g_VkDX[VK_FORMAT_B8G8R8A8_UNORM]		= { 0, 0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000, true };
+	g_VkDX[VK_FORMAT_R5G6B5_UNORM_PACK16]   = { 0, 0x0000F800, 0x000007E0, 0x0000001F, 0x00000000, false };
+}
 
 uint32_t ddsGetFormatSize(VkFormat fmt)
 {
@@ -156,9 +183,16 @@ void ddsGenerateMipSublevel(uint32_t w, uint32_t h, uint32_t nc, const uint8_t* 
 {
 	uint32_t k = 0;
 	uint32_t s = nc >> 1;
-	for (uint32_t y = 0; y < h; y += 2) {
-		for (uint32_t x = 0; x < w; x += 2)
+	uint32_t wi = std::max(1u, w >> 1) - 1;
+	uint32_t hi = std::max(1u, h >> 1) - 1;
+
+	for (uint32_t my = 0; my <= hi; my++) {
+		for (uint32_t mx = 0; mx <= wi; mx++)
 		{
+			uint32_t x = 0, y = 0;
+			if (wi > 0) x = ((w - 2) * mx) / wi;
+			if (hi > 0) y = ((h - 2) * my) / hi;
+
 			uint32_t a = (x + y * w) << s;
 			uint32_t b = (x + 1 + y * w) << s;
 			uint32_t c = (x + 1 + (y + 1) * w) << s;
@@ -338,17 +372,12 @@ void ddsCompressBC5Block(uint32_t width, uint32_t x, uint32_t y, uint32_t sx, ui
 
 
 // ===================================================================================================
-// Compress BC1,BC2,BC3 levels from RGBA8888 data
+// Compress BC1,BC2,BC3 levels from R8G8B8A8 data
 // Compress BC4 levels from R8 data
-// Compress BC5 levels from RG88 data
+// Compress BC5 levels from R8G8 data
 //
 bool ddsCompressLevel(uint32_t width, uint32_t height, VkFormat cmpfmt, const uint8_t* pUncomp, uint8_t* pComp, bool bIgnoreAlpha)
 {
-	if (ddsIsPowerOfTwo(width, height) == false) {
-		VkLogErr("VkErr: Non-power of two texture in DDS_CompressLevel()");
-		return false;
-	}
-
 	bIgnoreAlpha |= (cmpfmt == VK_FORMAT_BC1_RGB_UNORM_BLOCK);
 
 	// Find out a proper compressor
@@ -363,8 +392,8 @@ bool ddsCompressLevel(uint32_t width, uint32_t height, VkFormat cmpfmt, const ui
 		return false;
 	}
 
-	const uint32_t nX = std::max(1u, width >> 2);	// Number of blocks
-	const uint32_t nY = std::max(1u, height >> 2);	// Number of blocks
+	const uint32_t nX = ddsCompSize(width) >> 2;	// Number of blocks
+	const uint32_t nY = ddsCompSize(height) >> 2;	// Number of blocks
 	const uint32_t sX = std::min(4u, width);		// Active pixels in a block
 	const uint32_t sY = std::min(4u, height);		// Active pixels in a block
 
@@ -399,7 +428,7 @@ bool ddsCompressLevel(uint32_t width, uint32_t height, VkFormat cmpfmt, const ui
 			} else
 			if (bBC4) {
 				ddsCompressBC4Block(width, x, y, sX, sY, p8, pComp);
-				pComp += 16;		// 64bits/8bytes per block
+				pComp += 8;			// 64bits/8bytes per block
 				p8 += 4;			// Advance X pixels to next block
 			} else
 			if (bBC5) {
@@ -420,7 +449,7 @@ VkFormat ddsDecompressFormat(VkFormat fmt)
 	if (fmt == VK_FORMAT_BC4_SNORM_BLOCK) return VK_FORMAT_R8_UNORM;
 	if (fmt == VK_FORMAT_BC5_UNORM_BLOCK) return VK_FORMAT_R8G8_UNORM;
 	if (fmt == VK_FORMAT_BC5_SNORM_BLOCK) return VK_FORMAT_R8G8_UNORM;
-	return VK_FORMAT_B8G8R8A8_UNORM;
+	return VK_FORMAT_R8G8B8A8_UNORM;
 }
 
 
@@ -522,7 +551,7 @@ void ddsDecompressBC5Block(const BC5Block* block, uint8_t* data_out, uint32_t pi
 	ddsDecompressBC4Block(&block->green, data_out + 1, pitch, 2);
 }
 
-bool ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& ucfmt, const uint8_t* data, std::vector<uint8_t> &dout)
+bool ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& ucfmt, uint32_t& nCh, const uint8_t* data, std::vector<uint8_t> &dout)
 {
 	uint32_t wb = w >> 2; // Block count
 	uint32_t hb = h >> 2; // Block count
@@ -533,6 +562,11 @@ bool ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& ucfmt
 	bool bBC3 = (cmpfmt == VK_FORMAT_BC3_UNORM_BLOCK);
 	bool bBC4 = (cmpfmt == VK_FORMAT_BC4_UNORM_BLOCK) || (cmpfmt == VK_FORMAT_BC4_SNORM_BLOCK);
 	bool bBC5 = (cmpfmt == VK_FORMAT_BC5_UNORM_BLOCK) || (cmpfmt == VK_FORMAT_BC5_SNORM_BLOCK);
+
+	if (!bBC1 && !bBC2 && !bBC3 && !bBC4 && !bBC5) {
+		VkLogErr("[VK][ERR] ddsDecompressLevel() Requested format [0x%X] not supported", cmpfmt);
+		return false;
+	}
 
 	const BC1Block* pBC1 = (const BC1Block*)data;
 	const BC2Block* pBC2 = (const BC2Block*)data;
@@ -566,7 +600,7 @@ bool ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& ucfmt
 				p8 += 4;	// Advance to next block on a side;
 			}
 			if (bBC5) {
-				ddsDecompressBC5Block(&pBC5[k++], p8, w);
+				ddsDecompressBC5Block(&pBC5[k++], p8, w<<1);
 				p8 += 8;	// Advance to next block on a side;
 			}
 		}
@@ -581,62 +615,30 @@ bool ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& ucfmt
 }
 
 
-VkFormat ddsGetFormat(const DdsHeader *hdr, uint32_t &secfmt)
+VkFormat ddsGetFormat(const DdsHeader& hdr)
 {
-	const DdsHeader& out_header = *hdr;
-
 	// Some sanity checks
-	if (out_header.size != sizeof(DdsHeader)) return VK_FORMAT_UNDEFINED;
-	if (out_header.ddspf.size != sizeof(DdsPixelFormat)) return VK_FORMAT_UNDEFINED;
+	if (hdr.size != sizeof(DdsHeader)) return VK_FORMAT_UNDEFINED;
+	if (hdr.ddspf.size != sizeof(DdsPixelFormat)) return VK_FORMAT_UNDEFINED;
 
-	secfmt = 0;
+	bool bAlpha = hdr.ddspf.flags & 0x1;
+	bool bAlphaOnly = hdr.ddspf.flags & 0x2;
+	bool bFourCC = hdr.ddspf.flags & 0x4;		// dwFourCC field valid (Compressed Format)
+	bool bLuminance = hdr.ddspf.flags & 0x20000;
 
-	bool bAlpha = out_header.ddspf.flags & 0x1;
-	bool bAlphaOnly = out_header.ddspf.flags & 0x2;
-	bool bFourCC = out_header.ddspf.flags & 0x4;		// dwFourCC field valid (Compressed Format)
-	bool bRGB = out_header.ddspf.flags & 0x40;
-	bool bLuminance = out_header.ddspf.flags & 0x20000;
-
-	if (bFourCC && out_header.ddspf.fourCC == MakeFourCC('D', 'X', '1', '0'))
-	{
-		assert(false);
-		oapiWriteLog("[VK][ERROR] DX10 Texture format. Not supported at a moment");
-		return VK_FORMAT_UNDEFINED;
-	}
-
-	if (!bFourCC) {
-		if (bAlphaOnly) return VK_FORMAT_R8_UNORM;
-		if (bLuminance) {
-			if (bAlpha) return VK_FORMAT_R8G8_UNORM;
-			else		return VK_FORMAT_R8_UNORM;
+	if (bFourCC)  for (auto &x : g_VkDX) if (x.second.fourCC == hdr.ddspf.fourCC) return x.first;
+	if (bAlphaOnly) return VK_FORMAT_R8_UNORM;
+	if (bLuminance) {
+		if (bAlpha) return VK_FORMAT_R8G8_UNORM;
+		else		return VK_FORMAT_R8_UNORM;
+	}	
+	for (auto &x : g_VkDX) {
+		if ((x.second.am == hdr.ddspf.aBitMask) &&
+			(x.second.rm == hdr.ddspf.rBitMask) &&
+			(x.second.gm == hdr.ddspf.gBitMask) &&
+			(x.second.bm == hdr.ddspf.bBitMask)) {
+			return x.first;
 		}
-		if (bRGB) {
-			if (out_header.ddspf.rgbBitCount == 16)	{
-				if (out_header.ddspf.rBitMask == 0x7C00 && out_header.ddspf.aBitMask == 0x8000) return VK_FORMAT_A1R5G5B5_UNORM_PACK16;
-				if (out_header.ddspf.rBitMask == 0x001F && out_header.ddspf.gBitMask == 0x07E0) return VK_FORMAT_B5G6R5_UNORM_PACK16;
-				if (out_header.ddspf.bBitMask == 0x001F && out_header.ddspf.gBitMask == 0x07E0) return VK_FORMAT_R5G6B5_UNORM_PACK16;
-				if (out_header.ddspf.aBitMask == 0x000F && out_header.ddspf.bBitMask == 0x00F0) return VK_FORMAT_R4G4B4A4_UNORM_PACK16;
-				if (out_header.ddspf.aBitMask == 0x000F && out_header.ddspf.rBitMask == 0x00F0) return VK_FORMAT_B4G4R4A4_UNORM_PACK16;
-				if (out_header.ddspf.aBitMask == 0xF000 && out_header.ddspf.bBitMask == 0x000F) return VK_FORMAT_A4R4G4B4_UNORM_PACK16;
-			}
-			if (out_header.ddspf.rgbBitCount == 32) {
-				if (!bAlpha) { secfmt = 1; return VK_FORMAT_UNDEFINED; }
-				if (out_header.ddspf.aBitMask == 0x00) { secfmt = 1; return VK_FORMAT_UNDEFINED; } // XRGB
-				if (out_header.ddspf.rBitMask == 0xFF && out_header.ddspf.gBitMask == 0xFF00) return VK_FORMAT_A8B8G8R8_UNORM_PACK32;
-				if (out_header.ddspf.aBitMask == 0xFF && out_header.ddspf.bBitMask == 0xFF00) return VK_FORMAT_R8G8B8A8_UNORM;
-				if (out_header.ddspf.aBitMask == 0xFF && out_header.ddspf.rBitMask == 0xFF00) return VK_FORMAT_B8G8R8A8_UNORM;
-			}
-		}
-		return VK_FORMAT_UNDEFINED;
-	}
-
-	if (out_header.ddspf.fourCC == MakeFourCC('D', 'X', 'T', '1')) return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
-	if (out_header.ddspf.fourCC == MakeFourCC('D', 'X', 'T', '3')) return VK_FORMAT_BC2_UNORM_BLOCK;
-	if (out_header.ddspf.fourCC == MakeFourCC('D', 'X', 'T', '5')) return VK_FORMAT_BC3_UNORM_BLOCK;
-	if (out_header.ddspf.fourCC == MakeFourCC('B', 'C', '4', 'U')) return VK_FORMAT_BC4_UNORM_BLOCK;
-	if (out_header.ddspf.fourCC == MakeFourCC('B', 'C', '4', 'S')) return VK_FORMAT_BC4_SNORM_BLOCK;
-	if (out_header.ddspf.fourCC == MakeFourCC('A', 'T', 'I', '2')) return VK_FORMAT_BC5_UNORM_BLOCK;
-	if (out_header.ddspf.fourCC == MakeFourCC('B', 'C', '5', 'S')) return VK_FORMAT_BC5_SNORM_BLOCK;
-
+	}	
 	return VK_FORMAT_UNDEFINED;
 }

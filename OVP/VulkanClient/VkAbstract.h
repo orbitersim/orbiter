@@ -13,6 +13,7 @@
 #include <vulkan/vulkan.h>
 #include <algorithm>
 #include <vector>
+#include <map>
 
 #pragma pack(push, 1)
 struct BC1Block {
@@ -70,13 +71,10 @@ struct DdsHeader {
 	uint32_t reserved2;
 };
 
-struct Dx10
-{
-	uint32_t dxgiFmt;
-	uint32_t size;
-	uint32_t flags;
-	uint32_t arraySize;
-	uint32_t misc;
+struct ddsCode {
+	uint32_t fourCC;
+	uint32_t rm, gm, bm, am;
+	bool alpha;
 };
 #pragma pack(pop)
 
@@ -100,8 +98,8 @@ uint32_t	ddsGetLevelCount(uint32_t w, uint32_t h);
 uint32_t	ddsGetFormatSize(VkFormat fmt);
 VkExtent2D	ddsGetMipmapSize(VkExtent2D orig, uint32_t mip_level);
 bool		ddsIsPowerOfTwo(uint32_t w, uint32_t h);
-VkFormat	ddsGetFormat(const DdsHeader *hdr, uint32_t &secfmt);
-
+VkFormat	ddsGetFormat(const DdsHeader& hdr);
+void		ddsInitMap();
 			// nc = number of color channels in data 4, 2 or 1
 void		ddsGenerateMipSublevel(uint32_t w, uint32_t h, uint32_t nc, const uint8_t *Src, uint8_t *Tgt);
 
@@ -125,7 +123,7 @@ void		ddsDecompressBC2Block(const BC2Block* block, uint32_t* data_out, uint32_t 
 void		ddsDecompressBC3Block(const BC3Block* block, uint32_t* data_out, uint32_t pitch);
 void		ddsDecompressBC4Block(const BC4Block* block, uint8_t*  data_out, uint32_t pitch, uint32_t badding = 1);
 void		ddsDecompressBC5Block(const BC5Block* block, uint8_t*  data_out, uint32_t pitch);
-bool		ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& out_ucfmt, const uint8_t* data, std::vector<uint8_t> &out);
+bool		ddsDecompressLevel(uint32_t w, uint32_t h, VkFormat cmpfmt, VkFormat& out_ucfmt, uint32_t& out_nCh, const uint8_t* data, std::vector<uint8_t> &out);
 VkFormat	ddsDecompressFormat(VkFormat fmt);
 
 
@@ -203,6 +201,11 @@ inline void ddsGetABGR(uint32_t rgb, uint8_t& r, uint8_t& g, uint8_t& b, uint8_t
 inline uint16_t ddsMakeRGB565(uint16_t r, uint16_t g, uint16_t b)
 {
 	return ((r << 8) & 0xF800) | ((g << 3) & 0x07E0) | ((b >> 3) & 0x1F);
+}
+
+inline uint16_t ddsMakeARGB4444(uint16_t r, uint16_t g, uint16_t b, uint16_t a)
+{
+	return ((a << 8) & 0xF000 | (r << 4) & 0x0F00) | ((g << 0) & 0x00F0) | ((b >> 4) & 0x000F);
 }
 
 inline uint32_t ddsMakeRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a)

@@ -30,6 +30,14 @@
 
 extern HDC g_gdiMemDC;
 extern oapi::VulkanClient* g_vkClient;
+extern std::map<VkFormat, ddsCode> g_VkDX;
+
+// EXTERNAL LIBRARY FUNCTIONS
+// -----------------------------------------------------------------------------------------
+// stb_image/stb_image_writer input/output format is 0xAABBGGRR = VK_FORMAT_R8G8B8A8_UNORM (37)
+// stb_dxt compressor input format is 0xAABBGGRR = VK_FORMAT_R8G8B8A8_UNORM (37)
+// Format VK_FORMAT_R8G8B8A8_UNORM (37) not supported by DDS
+// -----------------------------------------------------------------------------------------
 
 namespace {
 
@@ -250,6 +258,13 @@ VkSurfNative::VkSurfNative(VkContext &context, VkSwapchain &swap)
 	: ctx(&context)
 	, swapchain(&swap)
 {
+	std::strcpy(name, "unnamed");
+}
+
+VkSurfNative::VkSurfNative(VkSwapchain &swap)
+	: swapchain(&swap)
+{
+	ctx = swap.Context();
 	std::strcpy(name, "unnamed");
 }
 
@@ -829,9 +844,12 @@ VkSurfNative *VkSurfNative::Create(
 
 	bool bHostVisible = (flags & (OAPISURFACE_GDI | OAPISURFACE_SYSMEM)) != 0;
 
+	uint32_t createMips = 1;
+	if (flags & OAPISURFACE_MIPMAPS) createMips = ddsGetLevelCount(width, height);
+
 	auto *surf = new VkSurfNative(context, swap);
 	surf->flags = flags;
-	if (!surf->AllocateGpuImage(width, height, 1, VK_FORMAT_B8G8R8A8_UNORM, usage, alpha, wantDepth, bHostVisible)) {
+	if (!surf->AllocateGpuImage(width, height, createMips, VK_FORMAT_B8G8R8A8_UNORM, usage, alpha, wantDepth, bHostVisible)) {
 		delete surf;
 		return nullptr;
 	}
@@ -843,7 +861,7 @@ VkSurfNative *VkSurfNative::Create(
 		VkImageSubresourceRange range{};
 		range.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
 		range.baseMipLevel   = 0;
-		range.levelCount     = 1;
+		range.levelCount     = createMips;
 		range.baseArrayLayer = 0;
 		range.layerCount     = 1;
 		vkCmdClearColorImage(cmd, surf->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearVal, 1, &range);
@@ -900,6 +918,47 @@ bool VkSurfNative::ComputeDdsByteSize(const uint8_t *bytes, size_t maxBytes, siz
 	return true;
 }
 
+
+VkSurfNative *VkSurfNative::CreateFilled(VkSwapchain *swap, uint32_t w, uint32_t h, uint32_t abgr, uint32_t nch)
+{
+	VkImageUsageFlags usage =
+		VK_IMAGE_USAGE_SAMPLED_BIT |
+		VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+		VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+	uint32_t size = w * h * nch;
+	VkFormat fmt = VK_FORMAT_R8G8B8A8_UNORM;
+	if (nch == 1) fmt = VK_FORMAT_R8_UNORM;
+	if (nch == 2) fmt = VK_FORMAT_R8G8_UNORM;
+	if (nch == 3) return nullptr;
+
+	uint8_t r = (uint8_t)((abgr & 0x000000FF) >> 0);
+	uint8_t g = (uint8_t)((abgr & 0x0000FF00) >> 8);
+	uint8_t b = (uint8_t)((abgr & 0x00FF0000) >> 16);
+	uint8_t a = (uint8_t)((abgr & 0xFF000000) >> 24);
+
+	oapiWriteLogV("R=%u, G=%u, B=%u, A=%u", r, g, b, a);
+
+	std::vector<uint8_t> bgra(size);
+	for (uint32_t x = 0; x < size;) {
+		bgra[x++] = r;
+		if (nch > 1) bgra[x++] = g;
+		if (nch > 2) { bgra[x++] = b; bgra[x++] = a; }
+	}
+
+	auto *surf = new VkSurfNative(*swap);
+	surf->flags = OAPISURFACE_TEXTURE;
+	surf->sourcePath = "";
+	surf->SetName("CreateFilled()");
+	if (!surf->AllocateGpuImage(w, h, 1, fmt, usage, (nch == 4), false) ||
+		!surf->UploadRaw(bgra.data(), bgra.size(), 1)) {
+		delete surf;
+		return nullptr;
+	}
+	return surf;
+}
+
+
 VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 	VkContext &context,
 	VkSwapchain &swap,
@@ -924,38 +983,45 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 	const uint32_t h = std::max(1u, hdr.height);
 	uint32_t fileMips = std::max(1u, hdr.mipMapCount);
 	uint32_t createMips = fileMips; // Number of mipmaps to create
-	uint32_t secfmt = 0; // Secondary format id, identifies format not supported by vulkan  
-	VkFormat fmt = ddsGetFormat(&hdr, secfmt);
+	uint32_t secfmt = 0; // Secondary format id, identifies formats not supported by vulkan  
+
+	const bool isFourCC = (hdr.ddspf.flags & kDdpfFourCC) != 0;
+	
+	const uint8_t *payload = bytes + 4 + sizeof(DdsHeader);
+	size_t payloadLen = byteSize - (4 + sizeof(DdsHeader));
+
+	VkFormat fmt = ddsGetFormat(hdr);
+
+	if (fmt == VK_FORMAT_UNDEFINED) {
+		if (hdr.ddspf.aBitMask == 0x000000 &&
+			hdr.ddspf.rBitMask == 0xFF0000 &&
+			hdr.ddspf.gBitMask == 0x00FF00 &&
+			hdr.ddspf.bBitMask == 0x0000FF) secfmt = 1;  // X8R8G8B8 not supported by vulkan
+	}
 
 	if ((fmt == VK_FORMAT_UNDEFINED) && (secfmt == 0)) {
-		oapiWriteLogV("[VK][ERROR] Texture format unidentified [%s]", debugName);
+		oapiWriteLogV("[VK][ERROR] Texture format unidentified for [%s]", debugName);
 		return nullptr;
 	}
 
 	if (fmt != VK_FORMAT_UNDEFINED) if (!CheckTextureSupport(fmt, context.PhysicalDevice())) {
 		oapiWriteLogV("[VK][ERROR] No hardware support for [%s] Format=0x%X", debugName, fmt);
-		oapiWriteLogV("[%s] R=0x%X, G=0x%X, B=0x%X, A=0x%X", debugName, hdr.ddspf.rBitMask, hdr.ddspf.gBitMask, hdr.ddspf.bBitMask, hdr.ddspf.aBitMask);
+		oapiWriteLogV("R=0x%X, G=0x%X, B=0x%X, A=0x%X", hdr.ddspf.rBitMask, hdr.ddspf.gBitMask, hdr.ddspf.bBitMask, hdr.ddspf.aBitMask);
 		fmt = VK_FORMAT_UNDEFINED;
 	}
 
-	//oapiWriteLogV("[%s] R=0x%X, G=0x%X, B=0x%X, A=0x%X", debugName, hdr.ddspf.rBitMask, hdr.ddspf.gBitMask, hdr.ddspf.bBitMask, hdr.ddspf.aBitMask);
+	createMips = ddsGetLevelCount(w, h);
 
-	if (flags & (OAPISURFACE_NOMIPMAPS | OAPISURFACE_SYSMEM)) // Render target and GDI can have mipmaps
+	if (flags & (OAPISURFACE_NOMIPMAPS | OAPISURFACE_SYSMEM | OAPISURFACE_GDI)) // Render target can have mipmaps
 		createMips = 1;
 	if ((flags & OAPISURFACE_TEXTURE) == 0)	// Not a texture, no mips then
 		createMips = 1;
-	if (flags & OAPISURFACE_MIPMAPS)
-		createMips = ddsGetLevelCount(w, h);
+	//if (flags & OAPISURFACE_MIPMAPS)
+		//createMips = ddsGetLevelCount(w, h);
+		
 
 	// If the file doen't contain all required levels just load the main level
-	fileMips = fileMips < createMips ? 1 : fileMips;
-
-
-	const uint8_t *payload = bytes + 4 + sizeof(DdsHeader);
-	const size_t payloadLen = byteSize - (4 + sizeof(DdsHeader));
-
-	const bool isFourCC = (hdr.ddspf.flags & kDdpfFourCC) != 0;
-	const uint32_t fourCC = hdr.ddspf.fourCC;
+	fileMips = (fileMips < createMips) ? 1 : fileMips;
 
 	const char *safeName = (debugName && debugName[0]) ? debugName : "MemDDS";
 	const std::string srcStr = sourcePath ? sourcePath : "";
@@ -965,7 +1031,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 		VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
 		VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 
-	if (isFourCC && ddsIsCompressed(fmt) && (fmt != VK_FORMAT_UNDEFINED)) {
+	if (isFourCC && ddsIsCompressed(fmt)) {
 
 		size_t blockBytes = ddsGetFormatSize(fmt) << 1;
 	
@@ -976,21 +1042,17 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 			if (payloadLen < mip0Size)
 				return nullptr;
 
-			VkFormat ucfmt = VK_FORMAT_B8G8R8A8_UNORM;
+			VkFormat ucfmt = VK_FORMAT_R8G8B8A8_UNORM;
+			uint32_t nChOut;
 			std::vector<uint8_t> bgra;
-			bool decodedAlpha = true;
-			DecompressBcImageToBgra(payload, w, h, fmt, bgra, decodedAlpha);
+			bool decodedAlpha = false; // No alpha for OAPISURFACE_UNCOMPRESS unless OAPISURFACE_ALPHA specified.
 
-			ddsDecompressLevel(w, h, fmt, ucfmt, payload, bgra);
-			if (ucfmt == VK_FORMAT_R8_UNORM) decodedAlpha = false;
-			if (ucfmt == VK_FORMAT_R8G8_UNORM) decodedAlpha = false;
+			//DecompressBcImageToBgra(payload, w, h, fmt, bgra, decodedAlpha);
+			// Get decompressed data 'bgra' and format 'ucfmt'
+			ddsDecompressLevel(w, h, fmt, ucfmt, nChOut, payload, bgra);
 			
-			if (flags & OAPISURFACE_NOALPHA)
-				decodedAlpha = false;
-			else if (flags & OAPISURFACE_ALPHA)
-				decodedAlpha = true;
-			if (flags & OAPISURFACE_RENDERTARGET)
-				usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+			if (flags & OAPISURFACE_ALPHA) decodedAlpha = true;
+			if (flags & OAPISURFACE_RENDERTARGET) usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
 			auto *surf = new VkSurfNative(context, swap);
 			surf->flags      = flags;
@@ -1012,15 +1074,17 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 		//
 		if ((createMips > fileMips) && (fmt != VK_FORMAT_UNDEFINED))
 		{
-			if (!ddsIsPowerOfTwo(w, h)) { VkLogErr("Non-power of 2 texture in mipmap compressor"); }
+			if (!ddsIsPowerOfTwo(w, h)) { VkLogWarn("Non-power of 2 texture in mipmap compressor"); }
 
 			VkFormat ucfmt;
 			std::vector<uint8_t> uncompressed;
-			ddsDecompressLevel(w, h, fmt, ucfmt, payload, uncompressed);
+			// Get decompressed data 'uncompressed', format 'ucfmt' and channel count 'nCh' 
+			uint32_t nch = 4;
+			ddsDecompressLevel(w, h, fmt, ucfmt, nch, payload, uncompressed);
 
-			uint32_t nch = 4; bool alpha = true;
-			if (ucfmt == VK_FORMAT_R8_UNORM) nch = 1, alpha = false;
-			if (ucfmt == VK_FORMAT_R8G8_UNORM) nch = 2, alpha = false;
+			 bool alpha = true;
+			if (ucfmt == VK_FORMAT_R8_UNORM) alpha = false;
+			if (ucfmt == VK_FORMAT_R8G8_UNORM) alpha = false;
 			
 			
 			// Resize to hold a full mipmap chain
@@ -1073,6 +1137,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 
 
 		// Basic loader for compressed texture
+		// Load the file 'as is' without format/mipmap change
 		//
 		assert(createMips <= fileMips);
 
@@ -1090,15 +1155,15 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 			delete surf;
 			return nullptr;
 		}
-		oapiWriteLogV("Compressed texture [%s] loaded with basic loader", debugName);
+		//oapiWriteLogV("Compressed texture [%s] loaded with basic loader", debugName);
 		return surf;
 	}
 
 
-	// Load uncmopressed file with format simplification to BGRA or decode unsupported format
+	// Load uncompressed file with format conversion to BGRA or decode unsupported format
 	//
-	if ((fmt == VK_FORMAT_UNDEFINED) || (flags & (OAPISURFACE_UNCOMPRESS | OAPISURFACE_GDI | OAPISURFACE_ALPHA))) {
-
+	if ((fmt == VK_FORMAT_UNDEFINED) || secfmt || (flags & (OAPISURFACE_UNCOMPRESS | OAPISURFACE_GDI)))
+	{
 		const uint32_t bpp = hdr.ddspf.rgbBitCount;
 		const size_t bytesPerPix = bpp / 8u;
 		if (bytesPerPix == 0 || bytesPerPix > 4)
@@ -1211,25 +1276,19 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 		if (createMips > mipOffsets.size()) surf->RegenerateMipmaps();
 
 		oapiWriteLogV("Uncompressed texture [%s] loaded with B8G8R8A8 converter", debugName);
-		oapiWriteLogV("createMips = %u, mips=%u", createMips, (uint32_t)mipOffsets.size());
 		return surf;
 	}
 
 
 	// Basic loader for uncompressed files ------------------------------------------------
+	// Load the file 'as is' without format change
 	//
-	uint32_t mips_upload = (fileMips == createMips ? createMips : 1);
+	uint32_t mips_upload = ((fileMips == createMips) ? createMips : 1);
 	uint32_t size = ddsGetImageByteCount(hdr.width, hdr.height, fmt, mips_upload);
 
 	bool alpha = false;
-	if (fmt == VK_FORMAT_A1R5G5B5_UNORM_PACK16) alpha = true;	
-	if (fmt == VK_FORMAT_R4G4B4A4_UNORM_PACK16) alpha = true;
-	if (fmt == VK_FORMAT_B4G4R4A4_UNORM_PACK16) alpha = true;
-	if (fmt == VK_FORMAT_A4R4G4B4_UNORM_PACK16) alpha = true;
-	if (fmt == VK_FORMAT_A8B8G8R8_UNORM_PACK32) alpha = true;
-	if (fmt == VK_FORMAT_R8G8B8A8_UNORM) alpha = true;
-	if (fmt == VK_FORMAT_B8G8R8A8_UNORM) alpha = true;
-	
+	if (g_VkDX.find(fmt) != g_VkDX.end()) alpha = g_VkDX[fmt].alpha; 
+
 	if (flags & OAPISURFACE_NOALPHA) alpha = false; // Disrecard alpha informatio
 	if (flags & OAPISURFACE_RENDERTARGET) usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
@@ -1244,7 +1303,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 	}
 	if (createMips > mips_upload) surf->RegenerateMipmaps();
 
-	oapiWriteLogV("Uncompressed texture [%s] loaded with basic loader", debugName);
+	//oapiWriteLogV("Uncompressed texture [%s] loaded with basic loader", debugName);
 	return surf;
 }
 
@@ -1345,11 +1404,6 @@ VkSurfNative *VkSurfNative::LoadFromFile(
 		DdsHeader hdr{};
 		std::memcpy(&hdr, fileBytes.data() + 4, sizeof(DdsHeader));
 
-		if (hdr.ddspf.fourCC == MakeFourCC('D', 'X', '1', '0'))	{
-			oapiWriteLogV("[VK][ERR] DX10 Texture format [%s]. Not supported at a moment", fname);
-			return nullptr;
-		}
-
 		surf = LoadFromDdsMemory(context, swap, fileBytes.data(), fileBytes.size(), fname, flags, fullPath);
 
 		if (!surf) {
@@ -1389,37 +1443,151 @@ VkSurfNative *VkSurfNative::LoadFromFile(
 }
 
 
-bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFormat compfmt)
+bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFormat filefmt)
 {
+	if (fmt == oapi::ImageFileFormat::IMAGE_DDS){
+		if (ddsIsCompressed(filefmt)) {
+			if ((width & 0x3) || (height & 0x3)) {
+				VkLogWarn("VkSurfNative::WriteImage(%s) Image size not multiple of 4", path);
+			}
+		}
+		// VK_FORMAT_R8G8B8A8_UNORM not supported by DDS.
+		// VK_FORMAT_R8G8B8A8_UNORM is used by stb_x image library
+		if ((filefmt == VK_FORMAT_UNDEFINED) && (format == VK_FORMAT_R8G8B8A8_UNORM)) filefmt = VK_FORMAT_B8G8R8A8_UNORM;
+		if (filefmt == VK_FORMAT_R8G8B8A8_UNORM) filefmt = VK_FORMAT_B8G8R8A8_UNORM;
+	}
+	else {
+		// format for .jpg, .png, .bmp
+		filefmt = VK_FORMAT_R8G8B8A8_UNORM;
+	}
+
+	if (filefmt == VK_FORMAT_UNDEFINED) filefmt = format; // Save DDS 'as it'
+
+	uint32_t w = 0, h = 0;
+	std::vector<uint8_t> raw_image;
+	std::vector<uint8_t> temp;
+	std::vector<uint8_t> uncompressed;
+
+	if (!ReadbackRaw(raw_image, w, h, mipLevels)) {
+		VkLogErr("VkSurfNative::WriteImage(%s) write as (%s) ReadbackRaw Failed", name, path);
+		return false;
+	}
+
+	// Data source reference
+	std::vector<uint8_t> &srcref = raw_image;	//srcref to original data
+	VkFormat srcFmt = format;
+	VkFormat outFmt = filefmt;
+
+	// Number of mipmaps needed
+	uint32_t createMips = ddsGetLevelCount(width, height);
+	bool bConverted = false;
+
+	// Image format conversion is required, only convert main level
+	//
+	if (outFmt != srcFmt)
+	{
+		bConverted = true;
+		
+		// If source is compressed, decompress first into one of following formats dependion on format
+		// ucFmt = VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8_UNORM or VK_FORMAT_R8G8_UNORM
+		//
+		if (ddsIsCompressed(format)) {
+			uint32_t nCh = 0;
+			// Get decompressed data 'uncompressed' and format 'srcFmt'
+			ddsDecompressLevel(w, h, format, srcFmt, nCh, raw_image.data(), uncompressed);
+			srcref = uncompressed;		//srcref to decompressed data
+		}
+
+		// What is suited data format for uncompressed output
+		if (ddsIsCompressed(filefmt)) outFmt = ddsDecompressFormat(filefmt);
+
+		// Convert from srcFmt to outFmt -------------------------------------
+		//
+		if (outFmt != srcFmt)
+		{
+			// Allocate storage for converted data
+			temp.resize(ddsGetImageByteCount(w, h, outFmt, 1));
+
+			uint16_t r = 0, g = 0, b = 0, a = 0;
+			uint32_t i = 0, k = 0;
+			uint32_t pixels = width * height;
+			uint16_t *p16 = (uint16_t *)srcref.data();
+			uint8_t  *p8 = (uint8_t *)srcref.data();
+
+			for (uint32_t px = 0; px < pixels; px++) {
+				// Source
+				if (srcFmt == VK_FORMAT_R8G8B8A8_UNORM) r = p8[i++], g = p8[i++], b = p8[i++], a = p8[i++];
+				if (srcFmt == VK_FORMAT_B8G8R8A8_UNORM) b = p8[i++], g = p8[i++], r = p8[i++], a = p8[i++];
+				if (srcFmt == VK_FORMAT_R8_UNORM) r = g = b = p8[i++], a = 255;
+				if (srcFmt == VK_FORMAT_R8G8_UNORM) r = p8[i++], g = p8[i++], b = 0, a = 255;
+				if (srcFmt == VK_FORMAT_R5G6B5_UNORM_PACK16) ddsGetRGB565(p16[i++], r, g, b), a = 255;
+				if (srcFmt == VK_FORMAT_A4R4G4B4_UNORM_PACK16) ddsGetARGB4444(p16[i++], r, g, b, a);
+				// Target
+				if (outFmt == VK_FORMAT_R8_UNORM) temp[k++] = r;
+				if (outFmt == VK_FORMAT_R8G8_UNORM) temp[k++] = r, temp[k++] = g;
+				if (outFmt == VK_FORMAT_B8G8R8A8_UNORM) temp[k++] = b, temp[k++] = g, temp[k++] = r, temp[k++] = a;
+				if (outFmt == VK_FORMAT_R8G8B8A8_UNORM) temp[k++] = r, temp[k++] = g, temp[k++] = b, temp[k++] = a;
+			}
+			srcFmt = outFmt;	//New source format
+			srcref = temp;		//srcref to converted data 'temp'
+		}
+	}
 
 	if (fmt == oapi::ImageFileFormat::IMAGE_DDS)
 	{
-		if (ddsIsCompressed(format)) {
-			if ((width & 0x3) || (height & 0x3)) {
-				VkLogErr("VkSurfNative::WriteImage(%s) Image size not multiple of 4", path);
-				return false;
+		//Are mipmaps missing ?
+		//
+		if (bConverted || (createMips > mipLevels))
+		{
+			bConverted = true;
+
+			// Allocate space for full mipmap chain
+			srcref.resize(ddsGetImageByteCount(w, h, srcFmt, createMips));
+
+			// Create a full mipmap chain
+			uint32_t dw = w, dh = h, nCh = 4;
+			uint32_t src = 0;
+			uint32_t tgt = ddsGetImageByteCount(w, h, srcFmt, 1);
+			if (srcFmt == VK_FORMAT_R8_UNORM) nCh = 1;
+			if (srcFmt == VK_FORMAT_R8G8_UNORM) nCh = 2;
+
+			for (uint32_t m = 1; m < createMips; m++) {
+				ddsGenerateMipSublevel(dw, dh, nCh, srcref.data() + src, srcref.data() + tgt);
+				dw = std::max(1u, dw >> 1);
+				dh = std::max(1u, dh >> 1);
+				src = tgt;
+				tgt += ddsGetImageByteCount(dw, dh, srcFmt, 1);
 			}
 		}
 
-		uint32_t w = 0, h = 0;
-		VkFormat recode_format = VK_FORMAT_UNDEFINED;
-		std::vector<uint8_t> raw_image;
+		// Do we need to re-compress the data to a new format ?
+		//
+		if (ddsIsCompressed(filefmt) && bConverted)
+		{
+			std::vector<uint8_t> recompressed;
+			recompressed.resize(ddsGetImageByteCount(w, h, filefmt, createMips));
 
-		if (!ReadbackRaw(raw_image, w, h, mipLevels)) {
-			VkLogErr("VkSurfNative::WriteImage(%s) write as (%s) ReadbackRaw Failed", name, path);
-			return false;
+			// Compress mipmaps
+			uint32_t dw = w, dh = h;
+			uint32_t src = 0;
+			uint32_t tgt = 0;
+			for (uint32_t m = 0; m < createMips; m++) {
+				ddsCompressLevel(dw, dh, filefmt, srcref.data() + src, recompressed.data() + tgt);
+				src += ddsGetImageByteCount(dw, dh, srcFmt, 1);
+				tgt += ddsGetImageByteCount(dw, dh, filefmt, 1);
+				dw = std::max(1u, dw >> 1);
+				dh = std::max(1u, dh >> 1);
+			}
+			srcFmt = filefmt;
+			srcref = recompressed;	//srcref to converted data 'recompressed'	
 		}
 
-		FILE* fp = fopen(path, "wb");
-		if (!fp) { VkLogErr("VkSurfNative::WriteImage Failed to create file [%s]", path); return false; }
-	
-		uint32_t magic = ' SDD';
-		fwrite(&magic, 1, sizeof(magic), fp);
-
+		// Data is now in wanted output file format, save the file
+		//
 		DdsHeader hdr = {};
 		hdr.size = sizeof(DdsHeader);
 		hdr.depth = 1;
-		hdr.mipMapCount = mipLevels;
+		hdr.mipMapCount = bConverted ? createMips : mipLevels;
 		hdr.width = width;
 		hdr.height = height;
 		hdr.ddspf.size = sizeof(DdsPixelFormat);
@@ -1427,135 +1595,78 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 
 		if (hdr.mipMapCount > 1) hdr.flags |= 0x2000;
 
-		if (format == VK_FORMAT_R5G6B5_UNORM_PACK16) {
-			hdr.ddspf.aBitMask = 0x0000;
-			hdr.ddspf.rBitMask = 0xF800;
-			hdr.ddspf.gBitMask = 0x07E0;
-			hdr.ddspf.bBitMask = 0x001F;
-			hdr.ddspf.rgbBitCount = 16;
-			hdr.ddspf.flags = 0x40;
-			hdr.pitchOrLinearSize = width * 2;
-		}
-		if (format == VK_FORMAT_A1R5G5B5_UNORM_PACK16) {
-			hdr.ddspf.aBitMask = 0x8000;
-			hdr.ddspf.rBitMask = 0x7C00;
-			hdr.ddspf.gBitMask = 0x03E0;
-			hdr.ddspf.bBitMask = 0x001F;
-			hdr.ddspf.rgbBitCount = 16;
-			hdr.ddspf.flags = 0x1 | 0x40;
-			hdr.pitchOrLinearSize = width * 2;
-		}
-		if (format == VK_FORMAT_A4R4G4B4_UNORM_PACK16) {
-			hdr.ddspf.aBitMask = 0xF000;
-			hdr.ddspf.rBitMask = 0x0F00;
-			hdr.ddspf.gBitMask = 0x00F0;
-			hdr.ddspf.bBitMask = 0x000F;
-			hdr.ddspf.rgbBitCount = 16;
-			hdr.ddspf.flags = 0x1 | 0x40;
-			hdr.pitchOrLinearSize = width * 2;
-		}
-		if (format == VK_FORMAT_R8G8B8A8_UNORM) {		// Not supported by DDS, convert to VK_FORMAT_B8G8R8A8_UNORM
-			recode_format = VK_FORMAT_B8G8R8A8_UNORM;
-			hdr.ddspf.aBitMask = 0xFF000000;
-			hdr.ddspf.rBitMask = 0x00FF0000;
-			hdr.ddspf.gBitMask = 0x0000FF00;
-			hdr.ddspf.bBitMask = 0x000000FF;
-			hdr.ddspf.rgbBitCount = 32;
-			hdr.ddspf.flags = 0x1 | 0x40;
-			hdr.pitchOrLinearSize = width * 4;
-		}
-		if (format == VK_FORMAT_B8G8R8A8_UNORM) {
-			hdr.ddspf.aBitMask = 0xFF000000;
-			hdr.ddspf.rBitMask = 0x00FF0000;
-			hdr.ddspf.gBitMask = 0x0000FF00;
-			hdr.ddspf.bBitMask = 0x000000FF;
-			hdr.ddspf.rgbBitCount = 32;
-			hdr.ddspf.flags = 0x1 | 0x40;
-			hdr.pitchOrLinearSize = width * 4;
-		}
-		if ((format == VK_FORMAT_BC1_RGB_UNORM_BLOCK) || (format == VK_FORMAT_BC1_RGBA_UNORM_BLOCK)) {
-			hdr.ddspf.fourCC = MakeFourCC('D', 'X', 'T', '1');
-			hdr.ddspf.flags = 0x4;
-			hdr.pitchOrLinearSize = ddsGetImageByteCount(width, height, format, mipLevels);
-		}
-		if (format == VK_FORMAT_BC2_UNORM_BLOCK) {
-			hdr.ddspf.fourCC = MakeFourCC('D', 'X', 'T', '3');
-			hdr.ddspf.flags = 0x4;
-			hdr.pitchOrLinearSize = ddsGetImageByteCount(width, height, format, mipLevels);
-		}
-		if (format == VK_FORMAT_BC3_UNORM_BLOCK) {
-			hdr.ddspf.fourCC = MakeFourCC('D', 'X', 'T', '5');
-			hdr.ddspf.flags = 0x4;
-			hdr.pitchOrLinearSize = ddsGetImageByteCount(width, height, format, mipLevels);
-		}
-		if (format == VK_FORMAT_BC4_UNORM_BLOCK) {
-			hdr.ddspf.fourCC = MakeFourCC('B', 'C', '4', 'U');
-			hdr.ddspf.flags = 0x4;
-			hdr.pitchOrLinearSize = ddsGetImageByteCount(width, height, format, mipLevels);
-		}
-		if (format == VK_FORMAT_BC5_UNORM_BLOCK) {
-			hdr.ddspf.fourCC = MakeFourCC('A', 'T', 'I', '2');
-			hdr.ddspf.flags = 0x4;
-			hdr.pitchOrLinearSize = ddsGetImageByteCount(width, height, format, mipLevels);
+		if (ddsIsCompressed(srcFmt)) {
+			auto y = g_VkDX.find(srcFmt);
+			if (y != g_VkDX.end()) {
+				hdr.ddspf.fourCC = y->second.fourCC;
+				hdr.ddspf.flags = 0x4;
+				hdr.pitchOrLinearSize = ddsGetImageByteCount(width, height, srcFmt, 1);
+			}
+		} else {
+			auto y = g_VkDX.find(srcFmt);
+			if (y != g_VkDX.end())
+			{
+				hdr.ddspf.fourCC = y->second.fourCC;
+				hdr.ddspf.aBitMask = y->second.am;
+				hdr.ddspf.rBitMask = y->second.rm;
+				hdr.ddspf.gBitMask = y->second.gm;
+				hdr.ddspf.bBitMask = y->second.bm;
+				hdr.ddspf.rgbBitCount = ddsGetFormatSize(srcFmt);
+				hdr.ddspf.flags = 0x40;
+				hdr.pitchOrLinearSize = width * hdr.ddspf.rgbBitCount / 8;
+
+				if (hdr.ddspf.aBitMask) hdr.ddspf.flags |= 0x1;
+				if (hdr.ddspf.fourCC) hdr.ddspf.flags |= 0x4;
+
+				if (srcFmt == VK_FORMAT_R8_UNORM) hdr.ddspf.flags |= 0x20000;
+				if (srcFmt == VK_FORMAT_R8G8_UNORM) hdr.ddspf.flags |= (0x20000 | 0x1);
+			}
 		}
 
 		if (hdr.pitchOrLinearSize == 0) {
-			oapiWriteLogV("VkSurfNative::WriteImage() Failed to create file [%s] format 0x%X not supported", path, format);
+			oapiWriteLogV("[VK][ERR] WriteImage() Unable to write file [%s] format 0x%X not supported", path, srcFmt);
 			return false;
 		}
 
+		FILE* fp = fopen(path, "wb");
+		if (!fp) { VkLogErr("[VK][ERR] WriteImage() Failed to create file [%s]", path); return false; }
+
+		uint32_t magic = ' SDD';
+		fwrite(&magic, 1, sizeof(magic), fp);
 		fwrite(&hdr, 1, sizeof(hdr), fp);
-
-		if (recode_format == VK_FORMAT_UNDEFINED)
-		{
-			fwrite(raw_image.data(), 1, raw_image.size(), fp);		
-			fclose(fp);
-			oapiWriteLogV("Image saved [%s], Format=0x%X", path, format);
-			oapiWriteLogV("FourCC=0x%X, R=0x%X, G=0x%X, B=0x%X, A=0x%X",
-				hdr.ddspf.fourCC, hdr.ddspf.rBitMask, hdr.ddspf.gBitMask, hdr.ddspf.bBitMask, hdr.ddspf.aBitMask);
-			return true;
-		}
-
-		// DDS doesn't support this format.. recode it..
-		//
-		if (recode_format == VK_FORMAT_B8G8R8A8_UNORM) {
-			uint32_t pixels = raw_image.size() >> 2;
-			SwapRGBA_BGRA(raw_image.data(), pixels);
-			fwrite(raw_image.data(), 1, raw_image.size(), fp);
-			fclose(fp);
-			oapiWriteLogV("Image saved [%s], Format=0x%X", path, format);
-			return true;
-		}
-
-		oapiWriteLogV("[VK][ERR] Failed to save image [%s], Format=0x%X", path, format);
-		oapiWriteLogV("FourCC=0x%X, R=0x%X, G=0x%X, B=0x%X, A=0x%X",
-			hdr.ddspf.fourCC, hdr.ddspf.rBitMask, hdr.ddspf.gBitMask, hdr.ddspf.bBitMask, hdr.ddspf.aBitMask);
-
-		assert(false);
+		fwrite(srcref.data(), 1, srcref.size(), fp);
 		fclose(fp);
-		return false;
+
+		oapiWriteLogV("[VK] WriteImage() Image [%s] saved in Format=0x%X", path, srcFmt);
+		return true;	
 	}
 
 
-	uint32_t w, h;
-	std::vector<uint8_t> bgra_image;
-	if (!ReadbackBgra(bgra_image, w, h)) return false;
-
 	if (fmt == oapi::ImageFileFormat::IMAGE_JPG) {
-		int rv = stbi_write_jpg(path, width, height, 4, bgra_image.data(), 75);
-		if (rv == 0) VkLogErr("Failed to write image [%s]  Format = JPG", path);
+		int rv = stbi_write_jpg(path, width, height, 4, srcref.data(), 75);
+		if (rv == 0) {
+			VkLogErr("[VK][ERR] Failed to write image [%s]  Format = JPG", path);
+			return false;
+		}
 	}
 
 	if (fmt == oapi::ImageFileFormat::IMAGE_PNG) {
-		int rv = stbi_write_png(path, width, height, 4, bgra_image.data(), w * 4);
-		if (rv == 0) VkLogErr("Failed to write image [%s]  Format = PNG", path);
+		int rv = stbi_write_png(path, width, height, 4, srcref.data(), w * 4);
+		if (rv == 0) {
+			VkLogErr("[VK][ERR] Failed to write image [%s]  Format = PNG", path);
+			return false;
+		}
 	}
 
 	if (fmt == oapi::ImageFileFormat::IMAGE_BMP) {
-		int rv = stbi_write_bmp(path, width, height, 4, bgra_image.data());
-		if (rv == 0) VkLogErr("Failed to write image [%s]  Format = BMP", path);
+		int rv = stbi_write_bmp(path, width, height, 4, srcref.data());
+		if (rv == 0) {
+			VkLogErr("[VK][ERR] Failed to write image [%s]  Format = BMP", path);
+			return false;
+		}
 	}
 
+	oapiWriteLogV("[VK] Image saved [%s]", path);
 	return true;
 }
 

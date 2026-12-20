@@ -9,6 +9,7 @@
 #define ORBITER_MODULE
 
 #include "VulkanClient.h"
+#include "VkAbstract.h"
 #include "VideoTab.h"
 #include "VkConfig.h"
 #include "VkContext.h"
@@ -116,6 +117,7 @@ DLLCLBK void InitModule(HINSTANCE hDLL)
 {
 	g_hInst = hDLL;
 	g_vkConfig = new VkConfig();
+	ddsInitMap();
 
 	QueryPerformanceFrequency((LARGE_INTEGER*)&g_qpcFrq);
 	
@@ -385,106 +387,6 @@ void VulkanClient::RenderSplashScreen(HWND hWnd)
 	if (!swapchain || !swapchain->IsValid() || viewW == 0 || viewH == 0)
 		return;
 
-	swapchain->FillScene(nullptr, 0);
-
-	VkSurfNative* pSplash = VkSurfNative::LoadFromFile(swapchain.get(), "Splash.jpg", OAPISURFACE_TEXTURE);
-	pSplash->WriteImage("TestWrite.jpg", ImageFileFormat::IMAGE_JPG);
-	pSplash->WriteImage("TestWrite.png", ImageFileFormat::IMAGE_PNG);
-	pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS);
-
-	swapchain->Blit(pSplash, nullptr, nullptr);
-
-
-	//TODO:
-	//pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS, VK_FORMAT_R5G6B5_UNORM_BLOCK);
-	//pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS, VK_FORMAT_BC1_RGB_UNORM_BLOCK);
-	//pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS, VK_FORMAT_BC2_RGB_UNORM_BLOCK);
-	//pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS, VK_FORMAT_BC3_RGB_UNORM_BLOCK);
-	//pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS, VK_FORMAT_BC4_RGB_UNORM_BLOCK);
-	//pSplash->WriteImage("TestWrite.dds", ImageFileFormat::IMAGE_DDS, VK_FORMAT_BC5_RGB_UNORM_BLOCK);
-
-
-	//LDEF.dds 512x512 DXT1 no-mips
-	//isshand.dds 128x64 DXT3 no-mips
-	//Exhaust.dds 256x256 DXT5 full-mips
-	//DXT1A.dds 512x512 DXT1A (ALPHA) no-mips (planet nightlights texture)
-	//SketchpadTest X8R8G8B8 no-mips
-
-	
-
-
-	// ----------------------------------------------------------------------------------------
-	// DXT1, DXT1a, DXT3, DXT5 uncompress, (mipmap generation and re-compression) tests
-	// DXT1a = planetaty nightlights "DXT1A.dds" 
-	//
-	/*  TESTS-PASS
-	uint32_t flg = OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE;
-	//uint32_t flg = OAPISURFACE_MIPMAPS | OAPISURFACE_UNCOMPRESS | OAPISURFACE_TEXTURE;
-	VkSurfNative* pLDEF = VkSurfNative::LoadFromFile(swapchain.get(), "LDEF.dds", flg);
-	VkSurfNative* pISS  = VkSurfNative::LoadFromFile(swapchain.get(), "ISS/isshand.dds", flg);
-	VkSurfNative* pIns  = VkSurfNative::LoadFromFile(swapchain.get(), "DG/dg_instr.dds", flg);
-	VkSurfNative* pNght = VkSurfNative::LoadFromFile(swapchain.get(), "DXT1A.dds", flg, true);
-
-	swapchain->Blit(pLDEF, nullptr, 0, 0);
-	swapchain->Blit(pLDEF, nullptr, 512, 0, 1);
-	swapchain->Blit(pLDEF, nullptr, 768, 0, 2);
-	swapchain->Blit(pLDEF, nullptr, 896, 0, 3);
-	swapchain->Blit(pLDEF, nullptr, 960, 0, 4);
-	swapchain->Blit(pLDEF, nullptr, 992, 0, 5);
-	swapchain->Blit(pLDEF, nullptr, 1008, 0, 6);
-	swapchain->Blit(pLDEF, nullptr, 1016, 0, 7);
-	swapchain->Blit(pISS, nullptr, 0, 512, 0);
-	swapchain->Blit(pISS, nullptr, 128, 512, 1);
-	swapchain->Blit(pISS, nullptr, 192, 512, 2);
-	swapchain->Blit(pIns, nullptr, 1024, 0, 0);
-	swapchain->Blit(pIns, nullptr, 1536, 0, 1);
-	swapchain->Blit(pNght, nullptr, 0, 640, 0);
-	swapchain->Blit(pNght, nullptr, 512, 640, 1);
-	swapchain->Blit(pNght, nullptr, 768, 640, 2);
-
-	pISS->WriteImage("Dbg1.dds", ImageFileFormat::IMAGE_DDS);
-	pIns->WriteImage("Dbg2.dds", ImageFileFormat::IMAGE_DDS);
-	pLDEF->WriteImage("Dbg3.dds", ImageFileFormat::IMAGE_DDS);
-	pNght->WriteImage("Dbg4.dds", ImageFileFormat::IMAGE_DDS);
-	*/
-
-	/*
-	VkSurfNative* pSkp = VkSurfNative::LoadFromFile(swapchain.get(), "D3D9/SketchpadTest.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE);
-	VkSurfNative* p565 = VkSurfNative::LoadFromFile(swapchain.get(), "565.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE, true);
-	VkSurfNative* p4444 = VkSurfNative::LoadFromFile(swapchain.get(), "4444.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE, true);
-	VkSurfNative* p1555 = VkSurfNative::LoadFromFile(swapchain.get(), "1555.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE, true);
-	VkSurfNative* pGlass = VkSurfNative::LoadFromFile(swapchain.get(), "Cockpit/Glasspit_blue.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE);
-
-	swapchain->Blit(p565, nullptr, 0, 0, 0);
-	swapchain->Blit(p4444, nullptr, 256, 0, 0);
-	swapchain->Blit(p1555, nullptr, 512, 0, 0);
-	swapchain->Blit(pSkp, nullptr, 768, 0, 0);
-	
-	swapchain->Blit(p565, nullptr, 0, 256, 1);
-	swapchain->Blit(p4444, nullptr, 256, 256, 1);
-	swapchain->Blit(p1555, nullptr, 512, 256, 1);
-	swapchain->Blit(pSkp, nullptr, 768, 256, 1);
-
-	swapchain->Blit(pGlass, nullptr, 0, 512, 0);
-	swapchain->Blit(pGlass, nullptr, 0, 1024, 1);
-
-	pSkp->WriteImage("Dbg1.dds", ImageFileFormat::IMAGE_DDS);
-	p565->WriteImage("Dbg2.dds", ImageFileFormat::IMAGE_DDS);
-	p4444->WriteImage("Dbg3.dds", ImageFileFormat::IMAGE_DDS);
-	p1555->WriteImage("Dbg4.dds", ImageFileFormat::IMAGE_DDS);
-	pGlass->WriteImage("Dbg5.dds", ImageFileFormat::IMAGE_DDS);
-	*/
-
-
-	//VkSurfNative* pATI2 = VkSurfNative::LoadFromFile(swapchain.get(), "ATI2.dds", OAPISURFACE_MIPMAPS | OAPISURFACE_TEXTURE, true);
-	//swapchain->Blit(pATI2, nullptr, 0, 512, 0);
-
-	//swapchain->FlushOffscreenCommands();
-	//swapchain->Present(hWnd);
-	//while (true); //Loop forever
-
-
-	
 	SURFHANDLE splashSurf = nullptr;
 	DWORD imgW = 0, imgH = 0;
 
@@ -1503,7 +1405,7 @@ SURFHANDLE VulkanClient::clbkCreateSurface(DWORD w, DWORD h, SURFHANDLE hTemplat
 	if (!ctx || !swapchain || w == 0 || h == 0)
 		return nullptr;
 
-	DWORD attrib = OAPISURFACE_PF_XRGB | OAPISURFACE_RENDERTARGET | OAPISURFACE_TEXTURE;
+	DWORD attrib = OAPISURFACE_NOALPHA | OAPISURFACE_RENDERTARGET | OAPISURFACE_TEXTURE;
 	if (hTemplate) {
 		auto *tmpl = reinterpret_cast<VkSurfNative *>(hTemplate);
 		if (surfaceCatalog.count(tmpl))
