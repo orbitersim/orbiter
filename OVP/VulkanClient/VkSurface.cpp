@@ -1065,7 +1065,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 			}
 			if (createMips > 1) surf->RegenerateMipmaps();
 
-			oapiWriteLogV("Compressed texture [%s] loaded with uncompressor", debugName);
+			VkLogInfo("Compressed texture [%s] loaded with uncompressor", debugName);
 			return surf;
 		}
 
@@ -1131,7 +1131,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 				delete surf;
 				return nullptr;
 			}
-			oapiWriteLogV("Compressed texture [%s] loaded with mipmap generator/compressor", debugName);
+			VkLogInfo("Compressed texture [%s] loaded with mipmap generator/compressor", debugName);
 			return surf;
 		}
 
@@ -1155,7 +1155,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 			delete surf;
 			return nullptr;
 		}
-		//oapiWriteLogV("Compressed texture [%s] loaded with basic loader", debugName);
+		VkLogInfo("Compressed texture [%s] loaded with basic loader", debugName);
 		return surf;
 	}
 
@@ -1275,7 +1275,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 		}
 		if (createMips > mipOffsets.size()) surf->RegenerateMipmaps();
 
-		oapiWriteLogV("Uncompressed texture [%s] loaded with B8G8R8A8 converter", debugName);
+		VkLogInfo("Uncompressed texture [%s] loaded with B8G8R8A8 converter", debugName);
 		return surf;
 	}
 
@@ -1303,7 +1303,7 @@ VkSurfNative *VkSurfNative::LoadFromDdsMemory(
 	}
 	if (createMips > mips_upload) surf->RegenerateMipmaps();
 
-	//oapiWriteLogV("Uncompressed texture [%s] loaded with basic loader", debugName);
+	VkLogInfo("Uncompressed texture [%s] loaded with basic loader", debugName);
 	return surf;
 }
 
@@ -1445,6 +1445,9 @@ VkSurfNative *VkSurfNative::LoadFromFile(
 
 bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFormat filefmt)
 {
+	VkLogInfo("VkSurfNative::WriteImage(%s, 0x%X, 0x%X)", path, fmt, filefmt);
+	VkLogDbg("Initial Format=0x%X Mips=%u Size=(%u, %u)", format, mipLevels, width, height);
+
 	if (fmt == oapi::ImageFileFormat::IMAGE_DDS){
 		if (ddsIsCompressed(filefmt)) {
 			if ((width & 0x3) || (height & 0x3)) {
@@ -1486,16 +1489,16 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 	//
 	if (outFmt != srcFmt)
 	{
-		bConverted = true;
-		
 		// If source is compressed, decompress first into one of following formats dependion on format
 		// ucFmt = VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8_UNORM or VK_FORMAT_R8G8_UNORM
 		//
 		if (ddsIsCompressed(format)) {
+			bConverted = true;
 			uint32_t nCh = 0;
 			// Get decompressed data 'uncompressed' and format 'srcFmt'
 			ddsDecompressLevel(w, h, format, srcFmt, nCh, raw_image.data(), uncompressed);
 			srcref = uncompressed;		//srcref to decompressed data
+			VkLogDbg("Decompressed to 0x%X", srcFmt);
 		}
 
 		// What is suited data format for uncompressed output
@@ -1505,6 +1508,7 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 		//
 		if (outFmt != srcFmt)
 		{
+			bConverted = true;
 			// Allocate storage for converted data
 			temp.resize(ddsGetImageByteCount(w, h, outFmt, 1));
 
@@ -1530,6 +1534,7 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 			}
 			srcFmt = outFmt;	//New source format
 			srcref = temp;		//srcref to converted data 'temp'
+			VkLogDbg("WriteImage() Format change 0x%X to 0x%X", srcFmt, outFmt);
 		}
 	}
 
@@ -1558,11 +1563,12 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 				src = tgt;
 				tgt += ddsGetImageByteCount(dw, dh, srcFmt, 1);
 			}
+			VkLogDbg("%u Mipmaps generated", createMips);
 		}
 
 		// Do we need to re-compress the data to a new format ?
 		//
-		if (ddsIsCompressed(filefmt) && bConverted)
+		if (ddsIsCompressed(filefmt) && (bConverted || (filefmt != format)))
 		{
 			std::vector<uint8_t> recompressed;
 			recompressed.resize(ddsGetImageByteCount(w, h, filefmt, createMips));
@@ -1579,7 +1585,9 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 				dh = std::max(1u, dh >> 1);
 			}
 			srcFmt = filefmt;
-			srcref = recompressed;	//srcref to converted data 'recompressed'	
+			srcref = recompressed;	//srcref to converted data 'recompressed'
+
+			VkLogDbg("Compressed to 0x%X", filefmt);
 		}
 
 		// Data is now in wanted output file format, save the file
@@ -1618,8 +1626,8 @@ bool VkSurfNative::WriteImage(const char* path, oapi::ImageFileFormat fmt, VkFor
 				if (hdr.ddspf.aBitMask) hdr.ddspf.flags |= 0x1;
 				if (hdr.ddspf.fourCC) hdr.ddspf.flags |= 0x4;
 
-				if (srcFmt == VK_FORMAT_R8_UNORM) hdr.ddspf.flags |= 0x20000;
-				if (srcFmt == VK_FORMAT_R8G8_UNORM) hdr.ddspf.flags |= (0x20000 | 0x1);
+				if (srcFmt == VK_FORMAT_R8_UNORM) hdr.ddspf.flags = 0x20000;
+				if (srcFmt == VK_FORMAT_R8G8_UNORM) hdr.ddspf.flags = 0x20001;
 			}
 		}
 
