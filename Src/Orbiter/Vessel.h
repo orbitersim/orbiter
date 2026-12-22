@@ -865,7 +865,7 @@ public:
 	void ClearVariableDragElements ();
 	// Remove all drag element definitions
 
-	void ApplyUserAttitudeControls (DWORD *ctrl);
+	void ApplyUserAttitudeControls (float *ctrlKeyboard, float *ctrlJoystick, float *airfoils, float *ctrlTotal);
 	// translate user keyboard/joystick input into RCS or airfoil response (single frame)
 
 	void IncTrim (AIRCTRL_TYPE ctrl);
@@ -969,6 +969,7 @@ public:
 	// return/toggle/set attitude thruster mode (0=disable, 1=rot, 2=lin)
 
 	DWORD ToggleADCtrlMode ();
+	int GetADCtrlMode () { return ctrlsurfmode; }
 	void SetADCtrlMode (DWORD mode, bool fromstream = false);
 	// connect/disconnect user input to aerodynamic control surfaces
 
@@ -1132,7 +1133,7 @@ public:
 	int ConsumeDirectKey (char *buffer);
 	// Keyboard handler for immediate keys
 
-	int ConsumeBufferedKey (DWORD key, bool down, char *kstate);
+	int ConsumeBufferedKey (uint8_t key, bool down, char *kstate);
 	// Keyboard handler for buffered keys
 
 	void Update (bool force = false);

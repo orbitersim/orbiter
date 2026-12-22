@@ -40,6 +40,19 @@ typedef struct {
 	double mu_lng;    ///< longitudinal friction coefficient (only used for first 3 points)
 } TOUCHDOWNVTX;
 
+
+struct Action {
+    int id;
+    int eventType;
+    union {
+        bool btnState;
+        float axisState;
+        int hatState;
+    };
+};
+typedef void (*CbAction)(Action *value, void *context);
+
+
 //  ======================================================================
 /**
  * \brief Base class for objects of vessel type (spacecraft and similar)
@@ -5428,7 +5441,12 @@ public:
 	 *   and \ref oapiCreateVesselEx.
 	 */
 	static OBJHANDLE Create (const char *name, const char *classname, const VESSELSTATUS &status);
-	//@}
+
+    void SubscribeActionGroup(ACTIONGROUP_HANDLE, CbAction, void *context = NULL);
+    void UnsubscribeActionGroup(ACTIONGROUP_HANDLE);
+    
+    
+    //@}
 
 protected:
 	Vessel *vessel;     ///< Orbiter internal vessel class

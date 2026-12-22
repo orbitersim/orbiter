@@ -6885,6 +6885,32 @@ OAPIFUNC void oapiTriggerPanelRedrawArea (int panel_id, int area_id);
 OAPIFUNC void oapiTriggerRedrawArea (int panel_id, int vc_id, int area_id);
 //@}
 
+#define ACTION_INPUTTYPE_AXIS 1
+#define ACTION_INPUTTYPE_BUTTON 2
+#define ACTION_INPUTTYPE_HAT 3
+
+#define ACTION_EVENTTYPE_ALWAYS 1
+#define ACTION_EVENTTYPE_BUTTON_PRESSED 2
+#define ACTION_EVENTTYPE_BUTTON_RELEASED 4
+#define ACTION_EVENTTYPE_BUTTON_CHANGED (ACTION_EVENTTYPE_BUTTON_PRESSED | ACTION_EVENTTYPE_BUTTON_RELEASED)
+
+typedef void *ACTIONGROUP_HANDLE;
+
+struct ActionDesc {
+    const char *name;
+    int id;
+    int inputType;
+    int eventType;
+};
+
+#define END_ACTION_DESC ActionDesc{ NULL, 0, 0, 0}
+
+// actionDesc is an array of ActionDesc, the last entry must be NULL
+OAPIFUNC ACTIONGROUP_HANDLE oapiRegisterActionGroup(const char *stablename, const char *name, ActionDesc *actionDesc);
+OAPIFUNC void oapiUnregisterActionGroup(ACTIONGROUP_HANDLE);
+
+
+
 //@}  -- End of Orbiter API interface methods --
 
 

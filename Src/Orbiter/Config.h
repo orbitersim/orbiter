@@ -218,14 +218,6 @@ struct CFG_DEVPRM {
 	DWORD  WinH;				// window height (pixel) for windowed mode
 };
 
-struct CFG_JOYSTICKPRM {
-	DWORD  Joy_idx;				// joystick device index (0=disabled)
-	int    Deadzone;			// central deadzone range for all axes (0-10000)
-	DWORD  ThrottleAxis;		// joystick throttle axis (0=none, 1=z-axis, 2=slider 0, 3=slider 1)
-	int    ThrottleSaturation;	// saturation level for joystick throttle control (0-10000)
-	bool   bThrottleIgnore;		// ignore joystick throttle setting on start
-};
-
 struct CFG_UIPRM {              // user interface options
 	int    MouseFocusMode;	    // 0: focus requires click; 1: focus requires click for child windows only; 2: focus follow mouse
 	int    MenuMode;            // 0=show, 1=hide, 2=auto-hide
@@ -409,7 +401,6 @@ public:
 	CFG_PLANETRENDERPRM CfgPRenderPrm;	// planet render parameters
 	CFG_MAPPRM CfgMapPrm;               // map dialog parameters
 	CFG_DEVPRM CfgDevPrm;               // video device parameters
-	CFG_JOYSTICKPRM CfgJoystickPrm;		// joystick parameters
 	CFG_UIPRM CfgUIPrm;                 // user interface parameters
 	CFG_DEMOPRM CfgDemoPrm;				// demo mode parameters
 	CFG_RECPLAYPRM CfgRecPlayPrm;		// record/playback parameters
