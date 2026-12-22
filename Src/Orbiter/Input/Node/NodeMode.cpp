@@ -69,16 +69,18 @@ void NodeMode::ToJSON(crude_json::value &out)
 
 void NodeMode::UpdateOutputs(bool dryrun)
 {
-    if(!open || outputs.size() == 0) return;
+    const bool show = open && !outputs.empty();
 
-    if(open && !isOpen) {
-        isOpen = true;
-        oapiOpenDialog(menu.get());
-    }
-
-    if(isOpen && !open) {
+    if(isOpen && !show) {
         isOpen = false;
         oapiCloseDialog(menu.get());
+    }
+
+    if(!show) return;
+
+    if(!isOpen) {
+        isOpen = true;
+        oapiOpenDialog(menu.get());
     }
 
     if(next) {
