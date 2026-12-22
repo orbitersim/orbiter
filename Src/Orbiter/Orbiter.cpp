@@ -2460,7 +2460,10 @@ LRESULT Orbiter::MsgProc (HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	// *** User Keyboard Input ***
 	case WM_CHAR:
 	case WM_KEYUP:
-	case WM_KEYDOWN: {
+	case WM_KEYDOWN:
+	case WM_SYSKEYUP:
+	case WM_SYSKEYDOWN:
+		{
 			ImGuiIO& io = ImGui::GetIO();
 			bool imguiWantsKbd = io.WantCaptureKeyboard &&
 				(pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse);
@@ -2468,8 +2471,14 @@ LRESULT Orbiter::MsgProc (HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 				return 0;
 			}
 			switch (uMsg) {
-				case WM_KEYUP: HandleKeyUp(wParam, lParam); break;
-				case WM_KEYDOWN: HandleKeyDown(wParam, lParam); break;
+				case WM_KEYUP:
+				case WM_SYSKEYUP:
+					HandleKeyUp(wParam, lParam);
+					break;
+				case WM_KEYDOWN:
+				case WM_SYSKEYDOWN:
+					HandleKeyDown(wParam, lParam);
+					break;
 			}
 		} break;
 
