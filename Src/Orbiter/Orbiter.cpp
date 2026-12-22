@@ -2010,6 +2010,7 @@ static bool IsDialogOpen()
 
 void Orbiter::HandleKeyDown(WPARAM wParam, LPARAM lParam)
 {
+    if((lParam & (1 << 30)) != 0) return; // Ignore auto repeats
     if(IsDialogOpen()) return;
 
     UINT scan = (lParam >> 16) & 0xFF;
