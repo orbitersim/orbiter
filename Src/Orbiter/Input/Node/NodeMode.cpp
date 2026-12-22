@@ -36,6 +36,10 @@ void NodeMode::RegisterPins()
                 out->cbContextMenu = cbPin;
             }
         }
+        if(jsonTemplate->contains("selection")) {
+            selection = stoi((*jsonTemplate)["selection"].get<std::string>());
+            outputs[selection].bVal = true;
+        }
     }
 }
 
@@ -43,6 +47,9 @@ Pin *NodeMode::CreateNewOutput(Pin::type t)
 {
     Pin *out =  Node::CreateNewOutput(t);
     out->cbContextMenu = cbPin;
+
+    // Make sure one mode is always active
+    if(outputs.size() == 1) outputs[0].bVal = true;
     return out;
 }
 
@@ -63,8 +70,8 @@ void NodeMode::ToJSON(crude_json::value &out)
             dynOutputs.push_back(entry);
         }
         out["dynout"] = dynOutputs;
+        out["selection"] = std::to_string(selection);
     }
-
 }
 
 void NodeMode::UpdateOutputs(bool dryrun)
