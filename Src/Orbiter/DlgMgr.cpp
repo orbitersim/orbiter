@@ -586,13 +586,10 @@ void DialogManager::ImGuiNewFrame()
 
 	RenderNotifications();
 
-	// We can't use a range-based loop here because Display() may unregister the current dialog
-	for (auto it = DlgImGuiList.begin(); it != DlgImGuiList.end();)
-	{
-		auto current = it++;
-		if ((*current)->IsActive()) {
-			(*current)->Display();
-		}
+	for (nextDialog = DlgImGuiList.begin(); nextDialog != DlgImGuiList.end();) {
+		ImGuiDialog *dlg = *nextDialog++;
+		if (dlg->IsActive())
+			dlg->Display();
 	}
 
 	ImGui::EndFrame();

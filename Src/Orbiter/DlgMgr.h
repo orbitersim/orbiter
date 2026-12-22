@@ -116,6 +116,10 @@ private:
 	// ImGui management
 	// ====================================================================
 	std::list<ImGuiDialog*> DlgImGuiList;
+	// If a dialog is destroyed during ImGuiNewFrame(), the iterator can because invalid.
+	// We use a class member to track the iterations so that it can be fixed up by DelEntry()
+	std::list<ImGuiDialog*>::iterator nextDialog = DlgImGuiList.end();
+
 public:
 	// Make sure that a dialog of type DlgType is open and return a pointer to it.
 	// This opens the dialog if not yet present.
@@ -166,13 +170,12 @@ public:
 
 	bool DelEntry(ImGuiDialog* dlg)
 	{
-		for (auto it = DlgImGuiList.begin(); it != DlgImGuiList.end(); ) {
+		for (auto it = DlgImGuiList.begin(); it != DlgImGuiList.end(); ++it) {
 			if (*it == dlg) {
-				it = DlgImGuiList.erase(it);
+				if (it == nextDialog)
+					++nextDialog; // step over it before it is erased
+				DlgImGuiList.erase(it);
 				return true;
-			}
-			else {
-				++it;
 			}
 		}
 		return false;
