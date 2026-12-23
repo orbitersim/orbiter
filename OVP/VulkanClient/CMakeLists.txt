@@ -78,6 +78,7 @@ set(VKCLIENT_SOURCES
   VkCelSphere.cpp
   VideoTab.cpp
   VulkanClient.cpp
+  VkAbstract.cpp
   ${vk_bootstrap_SOURCE_DIR}/src/VkBootstrap.cpp
   ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp
 )
@@ -122,6 +123,7 @@ set(VKCLIENT_HEADERS
   VkCelSphere.h
   VideoTab.h
   VulkanClient.h
+  VkAbstract.h
 )
 
 set(VKCLIENT_SHADERS
@@ -212,6 +214,7 @@ target_include_directories(VulkanClient PRIVATE
   ${vma_SOURCE_DIR}/include
   ${imgui_SOURCE_DIR}
   ${imgui_SOURCE_DIR}/backends
+  ${EXTERN_DIR}/stb
 )
 
 target_link_directories(VulkanClient PRIVATE

@@ -595,7 +595,7 @@ SURFHANDLE GraphicsClient::clbkCreateSurface (HBITMAP hBmp)
 {
 	BITMAP bm;
 	GetObject (hBmp, sizeof(bm), &bm);
-	SURFHANDLE surf = clbkCreateSurface (bm.bmWidth, bm.bmHeight);
+	SURFHANDLE surf = clbkCreateSurfaceEx(bm.bmWidth, bm.bmHeight, OAPISURFACE_GDI);
 	if (surf) {
 		if (!clbkCopyBitmap (surf, hBmp, 0, 0, 0, 0)) {
 			clbkReleaseSurface (surf);

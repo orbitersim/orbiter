@@ -9,6 +9,7 @@
 #define ORBITER_MODULE
 
 #include "VulkanClient.h"
+#include "VkAbstract.h"
 #include "VideoTab.h"
 #include "VkConfig.h"
 #include "VkContext.h"
@@ -35,9 +36,16 @@
 
 using namespace oapi;
 
-namespace {
+#ifdef _WIN32
+HDC g_gdiMemDC = nullptr;
+#endif
+
+// Not under "namespace"
+oapi::VulkanClient *g_vkClient = nullptr;
 HINSTANCE g_hInst = nullptr;
-VulkanClient *g_vkClient = nullptr;
+__int64 g_qpcFrq = 0;     // Performance counter frequency
+
+namespace {
 
 std::string NormalizeTexKey(const char *fname)
 {
@@ -109,7 +117,10 @@ DLLCLBK void InitModule(HINSTANCE hDLL)
 {
 	g_hInst = hDLL;
 	g_vkConfig = new VkConfig();
+	ddsInitMap();
 
+	QueryPerformanceFrequency((LARGE_INTEGER*)&g_qpcFrq);
+	
 	VkLogInit("VulkanClient.log", g_vkConfig->DebugLvl);
 	VkLogAlw("================ InitModule (VulkanClient) ================");
 
@@ -150,10 +161,19 @@ DLLCLBK void ExitModule(HINSTANCE hDLL)
 VulkanClient::VulkanClient(HINSTANCE hInstance)
 	: GraphicsClient(hInstance)
 {
+#ifdef _WIN32
+	g_gdiMemDC = CreateCompatibleDC(nullptr);
+#endif
 }
 
 VulkanClient::~VulkanClient()
 {
+
+#ifdef _WIN32
+	if (g_gdiMemDC) DeleteDC(g_gdiMemDC);
+	g_gdiMemDC = nullptr;
+#endif
+
 	if (imguiInitialized)
 		clbkImGuiShutdown();
 	panel2d.reset();
@@ -366,8 +386,6 @@ void VulkanClient::RenderSplashScreen(HWND hWnd)
 {
 	if (!swapchain || !swapchain->IsValid() || viewW == 0 || viewH == 0)
 		return;
-
-	swapchain->FillScene(nullptr, 0);
 
 	SURFHANDLE splashSurf = nullptr;
 	DWORD imgW = 0, imgH = 0;
@@ -1387,7 +1405,7 @@ SURFHANDLE VulkanClient::clbkCreateSurface(DWORD w, DWORD h, SURFHANDLE hTemplat
 	if (!ctx || !swapchain || w == 0 || h == 0)
 		return nullptr;
 
-	DWORD attrib = OAPISURFACE_PF_XRGB | OAPISURFACE_RENDERTARGET | OAPISURFACE_TEXTURE;
+	DWORD attrib = OAPISURFACE_NOALPHA | OAPISURFACE_RENDERTARGET | OAPISURFACE_TEXTURE;
 	if (hTemplate) {
 		auto *tmpl = reinterpret_cast<VkSurfNative *>(hTemplate);
 		if (surfaceCatalog.count(tmpl))

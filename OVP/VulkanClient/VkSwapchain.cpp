@@ -5,6 +5,7 @@
 // Licensed under the MIT License
 // ==============================================================
 
+#include "VkAbstract.h"
 #include "VkSwapchain.h"
 #include "VkContext.h"
 #include "VkLog.h"
@@ -917,6 +918,91 @@ bool VkSwapchain::FillScene(const RECT *rect, DWORD col)
 	vkCmdEndRendering(cmd);
 	return true;
 }
+
+
+// Debug blitter can blit from compressed source and do format conversion
+// Does not alpha-blend
+//
+void VkSwapchain::Blit(VkSurfNative* src, VkRect2D* rsrc, VkRect2D* rdst, uint32_t smip)
+{
+	if (!src) return;
+	//assert(smip < src->GetMipMaps());
+	if (smip >= src->GetMipMaps()) return;
+
+	if (!ctx || sceneImage == VK_NULL_HANDLE || sceneView == VK_NULL_HANDLE || sceneExtent.width == 0 || sceneExtent.height == 0)
+		return;
+
+	VkCommandBuffer cmd = ActiveCommandBuffer();
+	if (cmd == VK_NULL_HANDLE) return;
+
+	src->TransitionToTransferSrc(cmd);
+	TransitionSceneLayout(
+		cmd,
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,	//DstLayout
+		VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,	//SrcStage
+		VK_ACCESS_2_TRANSFER_WRITE_BIT,			//SrcAccess
+		VK_PIPELINE_STAGE_2_TRANSFER_BIT,		//DstStage
+		VK_ACCESS_2_TRANSFER_WRITE_BIT);		//DstAccess
+
+	VkImageBlit imgBlit;
+	imgBlit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	imgBlit.srcSubresource.layerCount = 1;
+	imgBlit.srcSubresource.baseArrayLayer = 0;
+	imgBlit.srcSubresource.mipLevel = smip;
+
+	if (rsrc) {
+		imgBlit.srcOffsets[0] = { rsrc->offset.x, rsrc->offset.y, 0 };
+		imgBlit.srcOffsets[1] = { int32_t(rsrc->offset.x + rsrc->extent.width), int32_t(rsrc->offset.y + rsrc->extent.height), 1 };
+	} else {
+		VkExtent2D size = { src->GetWidth(), src->GetHeight() };
+		if (smip && rsrc == nullptr) size = ddsGetMipmapSize(size, smip);
+		imgBlit.srcOffsets[0] = { 0, 0, 0 };
+		imgBlit.srcOffsets[1] = { (int32_t)size.width, (int32_t)size.height, 1 };
+	}
+
+	imgBlit.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	imgBlit.dstSubresource.layerCount = 1;
+	imgBlit.dstSubresource.baseArrayLayer = 0;
+	imgBlit.dstSubresource.mipLevel = 0;
+
+	if (rdst) {
+		imgBlit.dstOffsets[0] = { rdst->offset.x, rdst->offset.y, 0 };
+		imgBlit.dstOffsets[1] = { int32_t(rdst->offset.x + rdst->extent.width), int32_t(rdst->offset.y + rdst->extent.height), 1 };
+	} else {
+		imgBlit.dstOffsets[0] = { 0, 0, 0 };
+		imgBlit.dstOffsets[1] = { int32_t(sceneExtent.width), int32_t(sceneExtent.height), 1 };
+	}
+	vkCmdBlitImage(cmd, src->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		sceneImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &imgBlit, VK_FILTER_LINEAR);
+
+	//TODO: Mipmap update resolution
+}
+
+
+// Debug blitter can blit from compressed source and do format conversion
+// Does not alpha-blend
+//
+void VkSwapchain::Blit(VkSurfNative* src, VkRect2D* rsrc, int x, int y, uint32_t smip)
+{
+	if (!src) return;
+	//assert(smip < src->GetMipMaps());
+	if (smip >= src->GetMipMaps()) return;
+
+	VkExtent2D size = { src->GetWidth() , src->GetHeight() };
+	VkOffset2D offs = { 0, 0 };
+	if (smip && (rsrc == nullptr)) size = ddsGetMipmapSize(size, smip);
+	if (rsrc) {
+		size = rsrc->extent;
+		offs = rsrc->offset;
+	}
+	if ((size.width + x) > sceneExtent.width) size.width = sceneExtent.width - x;
+	if ((size.height + y) > sceneExtent.height) size.height = sceneExtent.height - y;
+	VkRect2D d = { {x, y}, size };
+	VkRect2D s = { offs, size };
+	Blit(src, &s, &d, smip);
+}
+
+
 
 bool VkSwapchain::BeginScenePass(
 	bool clearColor,
