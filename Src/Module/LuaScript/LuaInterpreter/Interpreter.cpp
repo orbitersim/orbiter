@@ -93,21 +93,17 @@ static int vfs_loader(lua_State *L) {
 
 // Custom implementation of dofile that takes VFS into account
 static int vfs_dofile(lua_State *L) {
-    const char *filename = luaL_checkstring(L, 1);
-    if (VFS::is_regular_file(filename)) {
+	const char *filename = luaL_checkstring(L, 1);
+	if (VFS::is_regular_file(filename)) {
 		char rpath[MAX_PATH];
 		if(luaL_loadfile(L, VFS::resolve_path(rpath, filename))) {
-			lua_pushnil(L);
-			lua_pushfstring(L, "Error loading %s\n", filename);
-			return 2;
+			return lua_error(L);
 		}
 		lua_call(L, 0, LUA_MULTRET);
-		return lua_gettop(L);
+		return lua_gettop(L) - 1;
 	}
 
-    lua_pushnil(L);
-    lua_pushfstring(L, "Cannot open '%s'", filename);
-    return 2;
+	return luaL_error(L, "Cannot open '%s'", filename);
 }
 
 VECTOR3 lua_tovector (lua_State *L, int idx)
