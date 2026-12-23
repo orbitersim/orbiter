@@ -1353,57 +1353,9 @@ VkSurfNative *VkSurfNative::LoadFromFile(
 		}
 	}
 
-	// Load non-DDS image -----------------------------------
-	//
-	bool bLoadImage = false;
-	if (strstr(fname, ".jpg") || strstr(fname, ".JPG")) bLoadImage = true;
-	if (strstr(fname, ".png") || strstr(fname, ".PNG")) bLoadImage = true;
-	if (strstr(fname, ".bmp") || strstr(fname, ".BMP")) bLoadImage = true;
-	if (strstr(fname, ".jpeg") || strstr(fname, ".JPEG")) bLoadImage = true;
-
-	if (bLoadImage) {
-		int w, h, comp;
-		FILE* fp = fopen(fullPath, "rb");
-		if (fp == nullptr) {
-			oapiWriteLogV("[VK] File not found [%s]", fullPath);
-			return nullptr;
-		}
-		unsigned char* image_data = stbi_load_from_file(fp, &w, &h, &comp, 4);
-		fclose(fp);
-
-		if (image_data == nullptr) {
-			oapiWriteLogV("[VK] Failed to load image [%s]", fullPath);
-			return nullptr;
-		}
-
-		VkImageUsageFlags usage =
-			VK_IMAGE_USAGE_SAMPLED_BIT |
-			VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-			VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-
-		VkSurfNative *surf = new VkSurfNative(context, swap);
-		surf->flags = flags;
-		surf->sourcePath = fullPath;
-		surf->SetName(fname);
-		if (!surf->AllocateGpuImage(w, h, 1, VK_FORMAT_R8G8B8A8_UNORM, usage, false, (flags & OAPISURFACE_RENDER3D) != 0) ||
-			!surf->UploadRaw(image_data, w * h * 4, 1)) {
-			delete surf;
-			stbi_image_free(image_data);
-			oapiWriteLogV("Unknown error in file loading [%s]", fullPath);
-			return nullptr;
-		}
-		stbi_image_free(image_data);
-		return surf;
-	}
-
-
-
-	// Load DDS image -------------------------------------
-	//
 	std::vector<uint8_t> fileBytes;
 	if (!ReadAllFileBytes(fullPath, fileBytes) || fileBytes.size() < 4) {
-		oapiWriteLogV("Failed to load file [%s]", fullPath);
+		if (!(flags & OAPISURFACE_OPT)) oapiWriteLogV("Failed to load file [%s]", fullPath);
 		return nullptr;
 	}
 
@@ -1412,6 +1364,11 @@ VkSurfNative *VkSurfNative::LoadFromFile(
 	VkSurfNative *surf = nullptr;
 
 	if (magic == kDdsMagic) {
+		if (fileBytes.size() < 4 + sizeof(DdsHeader)) {
+			oapiWriteLogV("[VK][ERR] Truncated DDS header [%s]", fname);
+			return nullptr;
+		}
+
 		DdsHeader hdr{};
 		std::memcpy(&hdr, fileBytes.data() + 4, sizeof(DdsHeader));
 
@@ -1423,34 +1380,59 @@ VkSurfNative *VkSurfNative::LoadFromFile(
 				hdr.ddspf.fourCC, hdr.ddspf.rBitMask, hdr.ddspf.gBitMask, hdr.ddspf.bBitMask, hdr.ddspf.aBitMask);
 			return nullptr;
 		}
-
-		if (surf && loadAuxMaps && !bPath && ((flags & ~(OAPISURFACE_TEXTURE | OAPISURFACE_SHARED)) == 0)) {
-			struct AuxEntry { uint32_t slot; const char *suffix; };
-			static const AuxEntry kAuxTable[] = {
-				{ MAP_HEAT,          "heat"   },
-				{ MAP_NORMAL,        "norm"   },
-				{ MAP_SPECULAR,      "spec"   },
-				{ MAP_EMISSION,      "emis"   },
-				{ MAP_ROUGHNESS,     "rghn"   },
-				{ MAP_METALNESS,     "metal"  },
-				{ MAP_REFLECTION,    "refl"   },
-				{ MAP_TRANSLUCENCE,  "transl" },
-				{ MAP_TRANSMITTANCE, "transm" }
-			};
-			for (const AuxEntry &e : kAuxTable) {
-				char auxName[MAX_PATH]{};
-				if (BuildAuxMapFilename(auxName, sizeof(auxName), fname, e.suffix)) {
-					VkSurfNative *auxSurf = LoadFromFile(client, context, swap, auxName, OAPISURFACE_TEXTURE | OAPISURFACE_OPT, false, false);
-					if (auxSurf)
-						surf->SetMap(e.slot, auxSurf);
-				}
-			}
+	} else {
+		// Non-DDS image (PNG, JPG, BMP, TGA, or BMP/PNG with a .dds extension like Textures\adi.dds)
+		int w = 0, h = 0, comp = 0;
+		unsigned char* image_data = stbi_load_from_memory(fileBytes.data(), (int)fileBytes.size(), &w, &h, &comp, 4);
+		if (image_data == nullptr || w <= 0 || h <= 0) {
+			if (image_data) stbi_image_free(image_data);
+			oapiWriteLogV("[VK] Failed to load image [%s]", fullPath);
+			return nullptr;
 		}
-		return surf;
+
+		VkImageUsageFlags usage =
+			VK_IMAGE_USAGE_SAMPLED_BIT |
+			VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+			VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+			VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+
+		surf = new VkSurfNative(context, swap);
+		surf->flags = flags;
+		surf->sourcePath = fullPath;
+		surf->SetName(fname);
+		if (!surf->AllocateGpuImage((uint32_t)w, (uint32_t)h, 1, VK_FORMAT_R8G8B8A8_UNORM, usage, false, (flags & OAPISURFACE_RENDER3D) != 0) ||
+			!surf->UploadRaw(image_data, (uint32_t)(w * h * 4), 1)) {
+			delete surf;
+			stbi_image_free(image_data);
+			oapiWriteLogV("Unknown error in file loading [%s]", fullPath);
+			return nullptr;
+		}
+		stbi_image_free(image_data);
 	}
 
-	oapiWriteLogV("[VK][ERR] Unknown file [%s]", fname);
-	return nullptr;
+	if (surf && loadAuxMaps && !bPath && ((flags & ~(OAPISURFACE_TEXTURE | OAPISURFACE_SHARED)) == 0)) {
+		struct AuxEntry { uint32_t slot; const char *suffix; };
+		static const AuxEntry kAuxTable[] = {
+			{ MAP_HEAT,          "heat"   },
+			{ MAP_NORMAL,        "norm"   },
+			{ MAP_SPECULAR,      "spec"   },
+			{ MAP_EMISSION,      "emis"   },
+			{ MAP_ROUGHNESS,     "rghn"   },
+			{ MAP_METALNESS,     "metal"  },
+			{ MAP_REFLECTION,    "refl"   },
+			{ MAP_TRANSLUCENCE,  "transl" },
+			{ MAP_TRANSMITTANCE, "transm" }
+		};
+		for (const AuxEntry &e : kAuxTable) {
+			char auxName[MAX_PATH]{};
+			if (BuildAuxMapFilename(auxName, sizeof(auxName), fname, e.suffix)) {
+				VkSurfNative *auxSurf = LoadFromFile(client, context, swap, auxName, OAPISURFACE_TEXTURE | OAPISURFACE_OPT, false, false);
+				if (auxSurf)
+					surf->SetMap(e.slot, auxSurf);
+			}
+		}
+	}
+	return surf;
 }
 
 
