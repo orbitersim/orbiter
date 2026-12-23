@@ -50,6 +50,7 @@ public:
     static void GetJoystickCtrl(float ctrl[15], float airfoils[6]);
     static ControllerGraph *GetGraph() { return graph.get(); }
     static void ScanControllers();
+    static void SessionStarted();
     static ACTIONGROUP_HANDLE RegisterActionGroup(const char *stablename, const char *name, ActionDesc *actionDesc);
     static void UnregisterActionGroup(ACTIONGROUP_HANDLE);
 

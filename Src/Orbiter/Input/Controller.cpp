@@ -97,12 +97,19 @@ void InputController::ScanControllers()
         if(!js->IsConnected())
             continue;
 
+        js->HoldAxes();
         Joystick *ptr = js.get();
         joysticks.emplace(id, std::move(js));
         graph->AttachJoystick(ptr);
     }
 
     SDL_free(ids);
+}
+
+void InputController::SessionStarted()
+{
+    for(auto &[id, js]: joysticks)
+        js->HoldAxes();
 }
 
 void InputController::FocusChanged(Vessel *newVessel) {

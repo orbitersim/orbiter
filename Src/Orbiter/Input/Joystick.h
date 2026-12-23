@@ -44,4 +44,15 @@ public:
     const JoyState *GetState() const { return &state; }
 
     void UpdateState();
+
+    // Axes are held until moved, so that a lever left open doesn't cause thrust
+    void HoldAxes();
+    bool IsAxisHeld(int axis) const { return holds[axis].active; }
+private:
+    struct AxisHold {
+        bool active = false;
+        bool hasRef = false;
+        int ref = 0; // position when the hold started
+    };
+    std::vector<AxisHold> holds;
 };

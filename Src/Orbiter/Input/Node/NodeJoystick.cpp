@@ -281,7 +281,7 @@ void NodeJoystick::UpdateOutputs(bool dryrun)
 
         float f = normalize(state->axis[i]);
         out.fValRaw = f;
-        out.fVal = TransformAxisValue(&out.context, f);
+        out.fVal = js->IsAxisHeld(i) ? 0.0f : TransformAxisValue(&out.context, f);
     }
 
     for(int i=0; i<state->hats.size(); i++) {

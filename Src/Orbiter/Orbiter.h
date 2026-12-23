@@ -375,8 +375,6 @@ private:
 	bool            bKeepFocus;    // disable focus switch on mouse move (during rotations)
 	bool            bStartVideoTab; // Open Launchpad dialog on video tab
 	bool            bWINEenv;      // we are running under Linux/WINE
-	bool            ignorefirst;   // flag for first joystick action
-	float           plZ4;          // previous joystick throttle setting
 	int             video_skip_count; // count skipped frames for frame sequence capturing
 	oapi::ScreenAnnotation **snote;// onscreen annotations
 	DWORD           nsnote;        // number of annotations

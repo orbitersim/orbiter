@@ -2,6 +2,8 @@
 #define SDL_DISABLE_OLD_NAMES
 #include <SDL3/SDL.h>
 
+#define HOLD_THRESHOLD 2600
+
 Joystick::Joystick(uint32_t idjoy) {
     joy = SDL_OpenJoystick(idjoy);
     // We used a void * in the header to limit SDL inclusion there
@@ -29,6 +31,7 @@ Joystick::Joystick(uint32_t idjoy) {
     hatnames.resize(nhats);
     state.btns.resize(nbuttons);
     state.axis.resize(naxis);
+    holds.resize(naxis);
     state.hats.resize(nhats);
 //		state.balls.resize(nballs);
 
@@ -56,6 +59,10 @@ Joystick::~Joystick() {
 
 bool Joystick::IsConnected() const { return joy && SDL_JoystickConnected((SDL_Joystick *)joy); }
 
+void Joystick::HoldAxes() {
+    holds.assign(naxis, AxisHold{ true });
+}
+
 void Joystick::UpdateState() {
     SDL_Joystick *js = (SDL_Joystick *)joy;
     if(!joy || !SDL_JoystickConnected(js)) {
@@ -71,6 +78,20 @@ void Joystick::UpdateState() {
     }
     for(int i=0; i<state.axis.size(); i++) {
         state.axis[i] = SDL_GetJoystickAxis(js, i);
+
+        AxisHold &hold = holds[i];
+        if(!hold.active) continue;
+
+        // wait for a real reading before recording the starting position
+        Sint16 initial;
+        if(!SDL_GetJoystickAxisInitialState(js, i, &initial)) continue;
+
+        if(!hold.hasRef) {
+            hold.ref = state.axis[i];
+            hold.hasRef = true;
+        } else if(std::abs(state.axis[i] - hold.ref) > HOLD_THRESHOLD) {
+            hold.active = false;
+        }
     }
 
     // Check that SDL still uses the same mapping as us.

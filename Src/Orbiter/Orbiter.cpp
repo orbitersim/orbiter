@@ -362,7 +362,6 @@ Orbiter::Orbiter ()
 	D3DMathSetup();
 	script          = NULL;
 	memstat = nullptr;
-	plZ4 = 0.0f;
 
 	simheapsize     = 0;
 
@@ -768,6 +767,7 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 
 	if (hRenderWnd) {
 		bActive = true;
+		InputController::SessionStarted();
 	}
 
 	if (gclient) {
