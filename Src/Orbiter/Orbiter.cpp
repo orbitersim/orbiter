@@ -373,7 +373,7 @@ Orbiter::Orbiter ()
 		airfoils[i] = 0.0f;
 
 	memset (simkstate, 0, 256);
-
+	memset (keystate, 0, 256);
 
 	RegisterMenuCmd("Ship",     "MenuInfoBar/ship.png",     [](void *) {g_pOrbiter->DlgMgr()->EnsureEntry<DlgFocus>();});
 	RegisterMenuCmd("Camera",   "MenuInfoBar/camera.png",   [](void *) {g_pOrbiter->DlgMgr()->EnsureEntry<DlgCamera>();});
@@ -2008,39 +2008,48 @@ static bool IsDialogOpen()
 	return (g_input && g_input->IsActive()) || (g_select && g_select->IsActive());
 }
 
-void Orbiter::HandleKeyDown(WPARAM wParam, LPARAM lParam)
+static uint8_t DIKFromLParam(LPARAM lParam)
 {
-    if((lParam & (1 << 30)) != 0) return; // Ignore auto repeats
-    if(IsDialogOpen()) return;
-
     UINT scan = (lParam >> 16) & 0xFF;
 
     if (lParam & (1 << 24))
         scan |= 0x80; // DirectInput extended-key encoding
 
-    simkstate[scan] = 0x80;
+    // Patch pause and numlock that are inverted
+    if (scan == 0x45) scan = 0xC5;        // Pause  -> DIK_PAUSE
+    else if (scan == 0xC5) scan = 0x45;   // NumLock -> DIK_NUMLOCK
 
-	if(scan && bSession) {
-		BroadcastBufferedKeyboardEvent (simkstate, scan);
-		KbdInputBuffered_System (simkstate, scan);
-		if (bRunning) KbdInputBuffered_OnRunning (simkstate, scan);
-	}
+    return scan;
+}
+
+void Orbiter::HandleKeyDown(WPARAM wParam, LPARAM lParam)
+{
+    if((lParam & (1 << 30)) != 0) return; // Ignore auto repeats
+
+    UINT scan = DIKFromLParam(lParam);
+
+    keystate[scan] = 0x80;
+    if (IsDialogOpen() || !scan || !bSession) return;
+
+    char buf[256]; // use a copy for addons that can use RESETKEY on the buffer
+    memcpy(buf, keystate, sizeof(buf));
+    BroadcastBufferedKeyboardEvent(buf, scan);
+    KbdInputBuffered_System(buf, scan);
+    if (bRunning) KbdInputBuffered_OnRunning(buf, scan);
 }
 
 void Orbiter::HandleKeyUp(WPARAM wParam, LPARAM lParam)
 {
-    UINT scan = (lParam >> 16) & 0xFF;
+    UINT scan = DIKFromLParam(lParam);
 
-    if (lParam & (1 << 24))
-        scan |= 0x80;
+    if (!(keystate[scan] & 0x80)) return; // don't send up event if we didn't send a down event
+    keystate[scan] = 0;
 
-    if (!(simkstate[scan] & 0x80)) return; // don't send up event if we didn't send a down event
-
-    simkstate[scan] = 0;
-
-	if(scan && bSession) {
-		if (bRunning) KbdInputBuffered_OnRunning (simkstate, scan);
-	}
+    if (scan && bSession && bRunning) {
+        char buf[256];
+        memcpy(buf, keystate, sizeof(buf));
+        KbdInputBuffered_OnRunning(buf, scan);
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -2053,6 +2062,13 @@ HRESULT Orbiter::UserInput ()
 	for (int i = 0; i < 15; i++) ctrlKeyboard[i] = 0.0f; // reset keyboard attitude requests
 
 	// keyboard input: immediate key interpretation
+	// Update simkstate here to behave like legacy DirectInput
+	ImGuiIO& io = ImGui::GetIO();
+	if (io.WantCaptureKeyboard && (pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse))
+		memset(simkstate, 0, sizeof(simkstate));
+	else
+		memcpy(simkstate, keystate, sizeof(simkstate));
+
 	bool consume = BroadcastImmediateKeyboardEvent (simkstate);
 	if (!IsDialogOpen() && !consume) {
 		KbdInputImmediate_System (simkstate);
@@ -2459,31 +2475,31 @@ LRESULT Orbiter::MsgProc (HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	// *** User Keyboard Input ***
 	case WM_CHAR:
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		bool imguiWantsKbd = io.WantCaptureKeyboard && (pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse);
+		if (imguiWantsKbd) {
+			return 0;
+		}
+		break;
+	}
 	case WM_KEYUP:
-	case WM_KEYDOWN:
 	case WM_SYSKEYUP:
-	case WM_SYSKEYDOWN:
-		{
-			ImGuiIO& io = ImGui::GetIO();
-			bool imguiWantsKbd = io.WantCaptureKeyboard &&
-				(pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse);
-			if (imguiWantsKbd) {
-				return 0;
-			}
-			switch (uMsg) {
-				case WM_KEYUP:
-				case WM_SYSKEYUP:
-					HandleKeyUp(wParam, lParam);
-					break;
-				case WM_KEYDOWN:
-				case WM_SYSKEYDOWN:
-					HandleKeyDown(wParam, lParam);
-					break;
-			}
-		} break;
+		HandleKeyUp(wParam, lParam);
+		break;
+
+	case WM_KEYDOWN:
+	case WM_SYSKEYDOWN: {
+		ImGuiIO& io = ImGui::GetIO();
+		if (io.WantCaptureKeyboard && (pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse))
+			return 0;
+		HandleKeyDown(wParam, lParam);
+		if (uMsg == WM_SYSKEYDOWN && wParam != VK_F4) return 0;  // disable menu mode
+	} break;
 
 	case WM_KILLFOCUS:
 		memset(simkstate, 0, sizeof(simkstate));
+		memset(keystate, 0, sizeof(keystate));
 		break;
 
 	// Mouse event handler

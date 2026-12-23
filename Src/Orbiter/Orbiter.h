@@ -384,6 +384,7 @@ private:
 	char            cfgpath[256];
 	int             cfglen;
 	char            simkstate[256];// accumulated simulated key state
+	char            keystate[256]; // physical keys, never passed to addons
 
 	std::chrono::time_point<std::chrono::steady_clock> time_prev;       // used for time step calculation
 	std::chrono::time_point<std::chrono::steady_clock> time_suspend;    // used for time-skipping within a step
