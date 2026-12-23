@@ -133,7 +133,8 @@ public:
 	VkImageView GetRenderTargetView();
 	void RegenerateMipmaps();
 	void RegenerateMipmaps(VkCommandBuffer cmd);
-	void MarkGpuDirty() { gpuDirty = true; }
+	void MarkMipsDirty() { if (mipLevels > 1 && !IsCompressed()) mipsDirty = true; }
+	bool HasDirtyMips() const { return mipsDirty; }
 
 	void TransitionLayout(
 		VkCommandBuffer cmd,
@@ -257,7 +258,7 @@ private:
 	//HGDIOBJ gdiOldObj = nullptr;
 	//uint8_t *gdiBits = nullptr;
 	bool gdiOpen = false;
-	bool gpuDirty = false;
+	bool mipsDirty = false;
 	//std::vector<uint8_t> gdiPreSnapshot;
 
 #ifdef _WIN32

@@ -1802,9 +1802,7 @@ bool VulkanClient::clbkScaleBlt(
 				tmpRs, rt, true, srcCK, false);
 		}
 
-		if (tgtSurf->GetMipMaps() > 1)
-			tgtSurf->RegenerateMipmaps(cmd);
-		tgtSurf->MarkGpuDirty();
+		tgtSurf->MarkMipsDirty();
 		return ok;
 	}
 
@@ -1854,11 +1852,8 @@ bool VulkanClient::clbkScaleBlt(
 		blitInfo.filter         = isScaled ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
 		vkCmdBlitImage2(cmd, &blitInfo);
 
-		if (tgtSurf) {
-			if (tgtSurf->GetMipMaps() > 1)
-				tgtSurf->RegenerateMipmaps(cmd);
-			tgtSurf->MarkGpuDirty();
-		}
+		if (tgtSurf)
+			tgtSurf->MarkMipsDirty();
 		return true;
 	}
 
@@ -1892,11 +1887,8 @@ bool VulkanClient::clbkScaleBlt(
 		dstView, dstFormat, dstTexW, dstTexH,
 		rs, rt, useColorKey, srcCK, linearFilter);
 
-	if (tgtSurf) {
-		if (tgtSurf->GetMipMaps() > 1)
-			tgtSurf->RegenerateMipmaps(cmd);
-		tgtSurf->MarkGpuDirty();
-	}
+	if (tgtSurf)
+		tgtSurf->MarkMipsDirty();
 	return ok;
 }
 

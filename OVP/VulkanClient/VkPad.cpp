@@ -1097,18 +1097,8 @@ void VkPad::EndDrawing()
 {
 	Flush();
 
-	if (nativeTarget && didSubmitOnTarget && client.IsValidSurface(nativeTarget)) {
-		VkSwapchain *swap = pipeline.Swapchain();
-		if (swap && (swap->IsFrameRecording() || nativeTarget->GetMipMaps() > 1)) {
-			VkCommandBuffer cmd = swap->ActiveCommandBuffer();
-			if (cmd != VK_NULL_HANDLE) {
-				if (nativeTarget->GetMipMaps() > 1)
-					nativeTarget->RegenerateMipmaps(cmd);
-				else
-					nativeTarget->TransitionToShaderRead(cmd);
-			}
-		}
-	}
+	if (nativeTarget && didSubmitOnTarget && client.IsValidSurface(nativeTarget))
+		nativeTarget->MarkMipsDirty();
 	didSubmitOnTarget = false;
 }
 
@@ -2538,7 +2528,7 @@ bool VkPad::Flush(SURFHANDLE hTarget)
 			VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 	} else if (nativeTarget) {
 		nativeTarget->TransitionToColorAttachment(cmd);
-		nativeTarget->MarkGpuDirty();
+		nativeTarget->MarkMipsDirty();
 	}
 
 	VkPadPipeline::BufferSlice vtxSlice{};
@@ -2644,9 +2634,6 @@ bool VkPad::Flush(SURFHANDLE hTarget)
 	batches.clear();
 	hasPendingClearColor = false;
 	hasPendingClearDepth = false;
-
-	if (!swap->IsFrameRecording() && nativeTarget)
-		nativeTarget->TransitionToShaderRead(cmd);
 
 	return true;
 }

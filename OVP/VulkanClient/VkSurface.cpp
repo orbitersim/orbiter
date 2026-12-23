@@ -338,6 +338,7 @@ void VkSurfNative::DestroyGpuResources()
 		allocation = VK_NULL_HANDLE;
 	}
 	currentLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	mipsDirty = false;
 }
 
 void VkSurfNative::ReleaseImGuiDescriptorSet()
@@ -579,7 +580,7 @@ bool VkSurfNative::UploadMipChain(
 	else
 		TransitionToShaderRead(cmd);
 
-	gpuDirty = true;
+	mipsDirty = false;
 
 	if (recordingFrame) {
 		swapchain->DeferStagingFree(stagingBuf, stagingAlloc);
@@ -668,7 +669,7 @@ bool VkSurfNative::UploadRaw(const uint8_t* data, uint32_t size, uint32_t mips)
 	
 	TransitionToShaderRead(cmd);
 
-	gpuDirty = true;
+	mipsDirty = false;
 
 	if (recordingFrame) {
 		swapchain->DeferStagingFree(stagingBuf, stagingAlloc);
@@ -738,11 +739,21 @@ void VkSurfNative::TransitionLayout(
 
 void VkSurfNative::TransitionToShaderRead(VkCommandBuffer cmd)
 {
+	if (mipsDirty) {
+		mipsDirty = false;
+		if (mipLevels > 1 && !IsCompressed() && image != VK_NULL_HANDLE) {
+			RegenerateMipmaps(cmd);
+			return;
+		}
+	}
+	const bool fromHost = (currentLayout == VK_IMAGE_LAYOUT_GENERAL);
 	TransitionLayout(
 		cmd,
 		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-		VK_ACCESS_2_MEMORY_WRITE_BIT,
+		fromHost ? (VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT)
+		         : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+		fromHost ? (VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_HOST_WRITE_BIT)
+		         : VK_ACCESS_2_MEMORY_WRITE_BIT,
 		VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
 		VK_ACCESS_2_SHADER_READ_BIT);
 }
@@ -798,7 +809,7 @@ VkDescriptorSet VkSurfNative::GetImGuiDescriptorSet(VkSampler sampler)
 	if (!ImGui::GetCurrentContext() || ImGui::GetIO().BackendRendererUserData == nullptr)
 		return VK_NULL_HANDLE;
 
-	if (currentLayout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+	if (mipsDirty || currentLayout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
 		if (swapchain->IsFrameRecording()) {
 			TransitionToShaderRead(swapchain->CurrentCommandBuffer());
 		} else {
@@ -1816,6 +1827,9 @@ bool VkSurfNative::ReadbackRaw(std::vector<uint8_t> &outRaw, uint32_t &outWidth,
 		return false;
 	}
 
+	if (mipLvl > 1 && mipsDirty)
+		RegenerateMipmaps(cmd);
+
 	const VkImageLayout prevLayout = currentLayout;
 	TransitionToTransferSrc(cmd);
 
@@ -1852,6 +1866,8 @@ bool VkSurfNative::ReadbackRaw(std::vector<uint8_t> &outRaw, uint32_t &outWidth,
 		TransitionToColorAttachment(cmd);
 	else if (prevLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
 		TransitionToTransferDst(cmd);
+	else if (prevLayout == VK_IMAGE_LAYOUT_GENERAL)
+		TransitionToHostAccess(cmd);
 
 	const bool ok = swapchain->FlushOffscreenCommands();
 
@@ -1971,23 +1987,32 @@ bool VkSurfNative::EnsureTempBlitImage()
 
 void VkSurfNative::RegenerateMipmaps()
 {
+	if (!swapchain) return;
 	const bool recordingFrame = swapchain->IsFrameRecording();
 	VkCommandBuffer cmd = recordingFrame ? swapchain->CurrentCommandBuffer() : swapchain->OffscreenCommandBuffer();
+	if (cmd == VK_NULL_HANDLE) return;
 	RegenerateMipmaps(cmd);
+	if (!recordingFrame)
+		swapchain->FlushOffscreenCommands();
 }
 
 void VkSurfNative::RegenerateMipmaps(VkCommandBuffer cmd)
 {
+	mipsDirty = false;
 	if (mipLevels <= 1 || IsCompressed() || image == VK_NULL_HANDLE) {
 		TransitionToShaderRead(cmd);
 		return;
 	}
 
+	const bool fromHost = (currentLayout == VK_IMAGE_LAYOUT_GENERAL);
+
 	// Transition mip 0 to TRANSFER_SRC and mips 1..N-1 to TRANSFER_DST
 	VkImageMemoryBarrier2 initBarriers[2]{};
 	initBarriers[0].sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-	initBarriers[0].srcStageMask        = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-	initBarriers[0].srcAccessMask       = VK_ACCESS_2_MEMORY_WRITE_BIT;
+	initBarriers[0].srcStageMask        = fromHost ? (VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT)
+	                                               : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+	initBarriers[0].srcAccessMask       = fromHost ? (VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_HOST_WRITE_BIT)
+	                                               : VK_ACCESS_2_MEMORY_WRITE_BIT;
 	initBarriers[0].dstStageMask        = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 	initBarriers[0].dstAccessMask       = VK_ACCESS_2_TRANSFER_READ_BIT;
 	initBarriers[0].oldLayout           = currentLayout;
@@ -2108,7 +2133,7 @@ bool VkSurfNative::Fill(const RECT *rect, DWORD col)
 		range.baseArrayLayer = 0;
 		range.layerCount     = 1;
 		vkCmdClearColorImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &clearVal, 1, &range);
-		gpuDirty = true;
+		mipsDirty = false;
 		return true;
 	}
 
@@ -2156,10 +2181,7 @@ bool VkSurfNative::Fill(const RECT *rect, DWORD col)
 
 	vkCmdEndRendering(cmd);
 
-	if (mipLevels > 1)
-		RegenerateMipmaps(cmd);
-
-	gpuDirty = true;
+	MarkMipsDirty();
 	return true;
 }
 
@@ -2300,7 +2322,7 @@ void VkSurfNative::ReleaseDC(HDC hDC)
 
 	GdiFlush();
 	gdiOpen = false;
-	gpuDirty = true;
+	MarkMipsDirty();
 
 	_D3DKMT_DESTROYDCFROMMEMORY dc_rel;
 	dc_rel.hBitmap = MemoryDC.hBitmap;
