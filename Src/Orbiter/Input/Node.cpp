@@ -275,8 +275,7 @@ void Node::ToJSON(crude_json::value &out)
         pin["name"] = n.stablename;
         pin["displayname"] = n.displayname;
         pin["type"] = std::to_string((int)n.ptype);
-        if(n.context.deadzone != 0.0f)
-            pin["deadzone"] = n.context.deadzone;
+        pin["deadzone"] = n.context.deadzone;
         if(n.context.saturation != 1.0f)
             pin["saturation"] = n.context.saturation;
         if(n.context.rescale)
