@@ -19,6 +19,8 @@ class VkSurfManager2;
 /**
  * \brief Planetary surface quadtree tile with CPU-staged elevation/textures and Vulkan GPU buffers.
  */
+class VkTileLabel;
+
 class VkSurfTile : public VkTile {
 	friend class VkTileManager2Base;
 	template <class TileType> friend class VkTileManager2;
@@ -50,10 +52,17 @@ public:
 	bool IsElevated() const override { return ggelev != nullptr; }
 	void MatchEdges() override;
 	void Render(VkCommandBuffer cmd) override;
+	void RenderLabels(VkPad *skp, oapi::Font **labelfont, int *fontidx) override;
+	void EnableLabels(bool enable) override;
 	void EnsureShaderRead(VkCommandBuffer cmd) const;
+
+	VkSurfManager2 *SurfMgr() const { return surfMgr; }
+	const VkTileLabel *Label() const { return label.get(); }
+	bool LabelsChecked() const { return labelsChecked; }
 
 protected:
 	VkTile *GetParent() const override;
+	void StepIn() override;
 	void LoadCpu() override;
 	void UploadGpu(oapi::VulkanClient &gc, VkCommandBuffer cmd) override;
 	int GetElevationMode() const override { return 1; }
@@ -86,6 +95,8 @@ private:
 	std::vector<uint8_t> stagedDiffDds;
 	std::vector<uint8_t> stagedMaskDds;
 	std::unique_ptr<VkTileMesh> stagedMesh;
+	std::unique_ptr<VkTileLabel> label;
+	bool labelsChecked = false;
 };
 
 /**
@@ -106,11 +117,14 @@ public:
 	ELEVHANDLE ElevMgr() const { return emgr; }
 	double ElevResolution() const { return elevRes; }
 	bool HasLooseDir(int layer) const { return (layer >= 0 && layer < 6) ? hasLooseDir[layer] : false; }
+	bool ReadLabelBytes(int alvl, int ilat, int ilng, std::vector<uint8_t> &outBytes) const;
 	std::recursive_mutex &ElevMutex() const { return elevMutex; }
 	QuadTreeNode<VkSurfTile> *FindTileNode(int lvl, int ilat, int ilng) const { return FindNode(lvl, ilat, ilng); }
 
 	void Prepare(VkCommandBuffer cmd, MATRIX4 &dwmat, bool use_zbuf, const VkPlanetRenderPrm &rprm) override;
 	void Render(VkCommandBuffer cmd, MATRIX4 &dwmat, bool use_zbuf, const VkPlanetRenderPrm &rprm) override;
+	void CreateLabels() override;
+	void DeleteLabels() override;
 
 	int GetElevation(
 		double lng,

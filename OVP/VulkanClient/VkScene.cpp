@@ -11,6 +11,7 @@
 #include "VkPlanetRenderer.h"
 #include "VkVPlanet.h"
 #include "VkVVessel.h"
+#include "VkPad.h"
 #include "VulkanClient.h"
 #include "VkSwapchain.h"
 #include "VkLog.h"
@@ -35,6 +36,14 @@ VkScene::VkScene(oapi::VulkanClient *client, DWORD w, DWORD h)
 
 VkScene::~VkScene()
 {
+	if (gc) {
+		for (int i = 0; i < 4; ++i) {
+			if (labelFont[i]) {
+				gc->clbkReleaseFont(labelFont[i]);
+				labelFont[i] = nullptr;
+			}
+		}
+	}
 	planetList.clear();
 	DeleteAllVisuals();
 	planetRenderer.reset();
@@ -100,6 +109,10 @@ void VkScene::Initialise()
 			if (OBJHANDLE hBody = oapiGetGbodyByIndex(int(i)))
 				CheckVisual(hBody);
 		}
+
+		static constexpr int kLabelFontSizes[4] = { 12, 16, 20, 26 };
+		for (int i = 0; i < 4; ++i)
+			labelFont[i] = gc->clbkCreateFont(kLabelFontSizes[i], true, "Arial", FONT_BOLD);
 	}
 }
 
@@ -528,10 +541,215 @@ void VkScene::RenderMainScene(VkSwapchain &swapchain)
 	}
 }
 
+namespace {
+
+constexpr double kLabelDistLimit = 0.6;
+
+void PrepareMarkerContext(
+	VkCelSphere *celSphere,
+	oapi::Sketchpad *&pSkp,
+	oapi::Font *font,
+	COLORREF col,
+	oapi::Pen *pen,
+	oapi::Sketchpad::TAlign_horizontal tah,
+	oapi::Sketchpad::TAlign_vertical tav)
+{
+	celSphere->EnsureMarkerDrawingContext(&pSkp, font, col, pen);
+	if (pSkp) {
+		pSkp->SetTextAlign(tah, tav);
+		pSkp->SetBrush(nullptr);
+	}
+}
+
+void DrawObjectMarker(
+	const VkScene *scn,
+	VkCelSphere *celSphere,
+	oapi::Sketchpad *pSkp,
+	const VECTOR3 &gpos,
+	const std::string &label1,
+	const std::string &label2,
+	int mode,
+	int scale)
+{
+	if (!pSkp || !celSphere || !scn)
+		return;
+	const VECTOR3 dp = gpos - scn->GetCameraGPos();
+	const double len = length(dp);
+	if (len < 1e-9)
+		return;
+	celSphere->RenderMarker(pSkp, dp / len, label1, label2, mode, scale);
+}
+
+void RenderPlanetSurfaceMarkers(
+	const VkScene *scn,
+	oapi::VulkanClient *gc,
+	VkCelSphere *celSphere,
+	oapi::Sketchpad *&pSkp,
+	OBJHANDLE hObj,
+	double cdist,
+	DWORD mkrmode,
+	DWORD viewH)
+{
+	const int *pLblEngine = static_cast<const int *>(oapiGetObjectParam(hObj, OBJPRM_PLANET_LABELENGINE));
+	const int labelEngine = pLblEngine ? *pLblEngine : 0;
+	const double tanAp = std::max(1e-6, scn->GetTanAp());
+
+	MATRIX3 prot{};
+	VECTOR3 ppos{};
+	oapiGetRotationMatrix(hObj, &prot);
+	oapiGetGlobalPos(hObj, &ppos);
+	const VECTOR3 cpos = tmul(prot, scn->GetCameraGPos() - ppos);
+
+	if (labelEngine < 2 && (mkrmode & MKR_LMARK)) {
+		const double apprad = oapiGetSize(hObj) / (std::max(1.0, cdist) * tanAp);
+		const oapi::GraphicsClient::LABELLIST *list = nullptr;
+		const DWORD nlist = gc->GetSurfaceMarkers(hObj, &list);
+
+		for (DWORD n = 0; n < nlist; ++n) {
+			if (!list[n].active || apprad * list[n].distfac <= kLabelDistLimit)
+				continue;
+
+			const int size = int(double(viewH) / 80.0 * list[n].size + 0.5);
+			const DWORD col = DWORD(std::max(0, list[n].colour));
+			PrepareMarkerContext(
+				celSphere, pSkp, celSphere->MarkerFont(), celSphere->MarkerColor(col), celSphere->MarkerPen(col),
+				oapi::Sketchpad::CENTER, oapi::Sketchpad::BOTTOM);
+			if (!pSkp)
+				continue;
+
+			for (const oapi::GraphicsClient::LABELSPEC &ls : list[n].marker) {
+				if (dotp(ls.pos, cpos - ls.pos) >= 0.0) {
+					const VECTOR3 sp = mul(prot, ls.pos) + ppos;
+					DrawObjectMarker(scn, celSphere, pSkp, sp, ls.label[0], ls.label[1], list[n].shape, size);
+				}
+			}
+		}
+	}
+
+	if (mkrmode & MKR_BMARK) {
+		const DWORD nb = oapiGetBaseCount(hObj);
+		if (nb == 0)
+			return;
+
+		const int size = int(double(viewH) / 80.0);
+		PrepareMarkerContext(
+			celSphere, pSkp, celSphere->MarkerFont(), celSphere->MarkerColor(0), celSphere->MarkerPen(0),
+			oapi::Sketchpad::CENTER, oapi::Sketchpad::BOTTOM);
+		if (!pSkp)
+			return;
+
+		for (DWORD b = 0; b < nb; ++b) {
+			const OBJHANDLE hBase = oapiGetBaseByIndex(hObj, b);
+			VECTOR3 bpos{};
+			oapiGetGlobalPos(hBase, &bpos);
+			bpos = tmul(prot, bpos - ppos);
+			const double apprad = 8000e3 / (std::max(1.0, length(cpos - bpos)) * tanAp);
+			if (dotp(bpos, cpos - bpos) >= 0.0 && apprad > kLabelDistLimit) {
+				char name[64]{};
+				oapiGetObjectName(hBase, name, int(sizeof(name) - 1));
+				const VECTOR3 sp = mul(prot, bpos) + ppos;
+				DrawObjectMarker(scn, celSphere, pSkp, sp, std::string(name), std::string(), 0, size);
+			}
+		}
+	}
+}
+
+void DrawNamedObjectMarker(
+	const VkScene *scn,
+	VkCelSphere *celSphere,
+	oapi::Sketchpad *&pSkp,
+	OBJHANDLE hObj,
+	int scale)
+{
+	VECTOR3 pos{};
+	char name[256]{};
+	oapiGetObjectName(hObj, name, int(sizeof(name) - 1));
+	oapiGetGlobalPos(hObj, &pos);
+	PrepareMarkerContext(
+		celSphere, pSkp, celSphere->MarkerFont(), celSphere->MarkerColor(0), celSphere->MarkerPen(0),
+		oapi::Sketchpad::CENTER, oapi::Sketchpad::BOTTOM);
+	DrawObjectMarker(scn, celSphere, pSkp, pos, std::string(name), std::string(), 0, scale);
+}
+
+} // namespace
+
+void VkScene::RenderObjectMarker(
+	oapi::Sketchpad *pSkp,
+	const VECTOR3 &gpos,
+	const std::string &label1,
+	const std::string &label2,
+	int mode,
+	int scale) const
+{
+	DrawObjectMarker(this, celSphere.get(), pSkp, gpos, label1, label2, mode, scale);
+}
+
 void VkScene::RenderOverlay()
 {
 	if (celSphere)
 		celSphere->RenderOverlay();
+
+	if (!gc || !celSphere)
+		return;
+
+	DWORD mkrmode = 0;
+	if (const void *prm = gc->GetConfigParam(CFGPRM_SURFMARKERFLAG))
+		mkrmode = *static_cast<const DWORD *>(prm);
+
+	oapi::Sketchpad *pSkp = nullptr;
+	const int markerScale = int(viewH / 80);
+
+	if (mkrmode & MKR_ENABLE) {
+		for (VkVObject *vo : planetList) {
+			if (!vo)
+				continue;
+			const OBJHANDLE hObj = vo->Object();
+
+			if (mkrmode & MKR_CMARK)
+				DrawNamedObjectMarker(this, celSphere.get(), pSkp, hObj, markerScale);
+
+			if (vo->IsActive() && (mkrmode & MKR_SURFMARK) && oapiGetObjectType(hObj) == OBJTP_PLANET)
+				RenderPlanetSurfaceMarkers(this, gc, celSphere.get(), pSkp, hObj, vo->CamDist(), mkrmode, viewH);
+		}
+
+		if (mkrmode & MKR_VMARK) {
+			for (VkVObject *vo : RenderList) {
+				if (vo && vo->IsActive())
+					DrawNamedObjectMarker(this, celSphere.get(), pSkp, vo->Object(), markerScale);
+			}
+		}
+	}
+
+	if ((mkrmode & MKR_ENABLE) && (mkrmode & MKR_LMARK)) {
+		int fontIdx = -1;
+		for (VkVObject *vo : planetList) {
+			if (!vo || oapiGetObjectType(vo->Object()) != OBJTP_PLANET)
+				continue;
+			auto *vp = static_cast<VkVPlanet *>(vo);
+			const int *pLblEngine = static_cast<const int *>(oapiGetObjectParam(vo->Object(), OBJPRM_PLANET_LABELENGINE));
+			if (!pLblEngine || *pLblEngine != 2)
+				continue;
+
+			if (!vp->LabelsActive())
+				vp->ActivateLabels(true);
+
+			celSphere->EnsureMarkerDrawingContext(&pSkp, nullptr, 0, celSphere->MarkerPen(6));
+			if (pSkp) {
+				vp->RenderLabels(static_cast<VkPad *>(pSkp), labelFont, &fontIdx);
+				fontIdx = -1;
+			}
+		}
+		surfLabelsActive = true;
+	} else if (surfLabelsActive) {
+		for (VOBJREC *pv = vobjFirst; pv; pv = pv->next) {
+			if (pv->vobj && pv->type == OBJTP_PLANET)
+				static_cast<VkVPlanet *>(pv->vobj)->ActivateLabels(false);
+		}
+		surfLabelsActive = false;
+	}
+
+	if (pSkp)
+		gc->clbkReleaseSketchpad(pSkp);
 }
 
 void VkScene::SetCameraAperture(float ap, float as)
@@ -773,11 +991,19 @@ bool VkScene::CameraDirection2Viewport(const VECTOR3 &dir, int &x, int &y) const
 		return false;
 
 	const oapi::FVECTOR3 idir(-float(dir.x), -float(dir.y), -float(dir.z));
+	const float w =
+		idir.x * Camera.mProjView.m14 +
+		idir.y * Camera.mProjView.m24 +
+		idir.z * Camera.mProjView.m34 +
+		Camera.mProjView.m44;
+	if (w <= 1e-5f)
+		return false;
+
 	oapi::FVECTOR3 homog;
 	if (!VkMatVectorMatrixMultiply(&homog, &idir, &Camera.mProjView))
 		return false;
 
-	if (homog.x >= -1.0f && homog.y <= 1.0f && homog.z >= 0.0f) {
+	if (homog.x >= -1.0f && homog.x <= 1.0f && homog.y >= -1.0f && homog.y <= 1.0f && homog.z >= 0.0f) {
 		if (std::hypot(homog.x, homog.y) < 1e-6) {
 			x = int(width / 2);
 			y = int(height / 2);

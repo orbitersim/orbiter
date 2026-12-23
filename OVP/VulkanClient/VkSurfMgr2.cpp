@@ -6,6 +6,7 @@
 // ==============================================================
 
 #include "VkSurfMgr2.h"
+#include "VkTileLabel.h"
 #include "VkTileMgr2_imp.hpp"
 #include "VkVPlanet.h"
 #include "VkPlanetRenderer.h"
@@ -264,6 +265,7 @@ VkSurfTile::VkSurfTile(VkTileManager2Base *_mgr, int _lvl, int _ilat, int _ilng)
 
 VkSurfTile::~VkSurfTile()
 {
+	label.reset();
 	if (ltex) {
 		if (ownmask)
 			ReleaseTileSurface(ltex);
@@ -956,6 +958,35 @@ void VkSurfTile::Render(VkCommandBuffer cmd)
 	renderer->DrawTile(cmd, frameIdx, pass, ubo, diffView, maskView, *mesh, hasMicro ? microViews : nullptr);
 }
 
+void VkSurfTile::StepIn()
+{
+	if (!label && !labelsChecked && surfMgr) {
+		if (const VkVPlanet *vp = surfMgr->GetPlanetVisual(); vp && vp->LabelsActive())
+			EnableLabels(true);
+	}
+}
+
+void VkSurfTile::EnableLabels(bool enable)
+{
+	if (enable) {
+		if (!label && !labelsChecked) {
+			labelsChecked = true;
+			label = VkTileLabel::Create(this);
+		}
+	} else {
+		label.reset();
+		labelsChecked = false;
+	}
+}
+
+void VkSurfTile::RenderLabels(VkPad *skp, oapi::Font **labelfont, int *fontidx)
+{
+	if (!label && !labelsChecked)
+		EnableLabels(true);
+	if (label)
+		label->Render(skp, labelfont, fontidx);
+}
+
 // ==============================================================
 // VkSurfManager2
 // ==============================================================
@@ -1049,6 +1080,29 @@ void VkSurfManager2::Render(VkCommandBuffer cmd, MATRIX4 &dwmat, bool use_zbuf, 
 
 	if (pushed && scn)
 		const_cast<VkScene *>(scn)->PopCameraFrustumLimits();
+}
+
+bool VkSurfManager2::ReadLabelBytes(int alvl, int ilat, int ilng, std::vector<uint8_t> &outBytes) const
+{
+	return LoadLayerBytes(this, 4, "Label", "lab", alvl, ilat, ilng, outBytes);
+}
+
+void VkSurfManager2::CreateLabels()
+{
+	for (int i = 0; i < 3; ++i) {
+		if (globtile[i])
+			globtile[i]->EnableLabels(true);
+	}
+	VkTileManager2<VkSurfTile>::CreateLabels();
+}
+
+void VkSurfManager2::DeleteLabels()
+{
+	VkTileManager2<VkSurfTile>::DeleteLabels();
+	for (int i = 0; i < 3; ++i) {
+		if (globtile[i])
+			globtile[i]->EnableLabels(false);
+	}
 }
 
 int VkSurfManager2::GetElevation(

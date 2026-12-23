@@ -271,6 +271,7 @@ public:
 	DWORD SetBackgroundColor(DWORD col) override;
 	void  SetBackgroundMode(BkgMode mode) override;
 	DWORD GetCharSize() override;
+	DWORD GetLineHeight() const;
 	DWORD GetTextWidth(const char *str, int len = 0) override;
 	void  SetOrigin(int x, int y) override;
 	void  GetOrigin(int *x, int *y) const override;

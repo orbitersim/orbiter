@@ -22,6 +22,7 @@ class VkSurfManager;
 class VkCloudManager;
 class VkRingManager;
 class VkSurfNative;
+class VkPad;
 
 /**
  * \brief Visual representation of a planet or moon supporting v2 quadtree and v1 .tex
@@ -45,6 +46,10 @@ public:
 	void RenderDot(VkCommandBuffer cmd) override;
 
 	bool GetElevation(double lng, double lat, double *outElev) const;
+
+	bool LabelsActive() const { return bLabelsActive; }
+	void ActivateLabels(bool activate);
+	void RenderLabels(VkPad *skp, oapi::Font **labelfont, int *fontidx);
 
 	VkSurfManager2 *SurfMgr2() const { return surfmgr2.get(); }
 	VkCloudManager2 *CloudMgr2() const { return cloudmgr2.get(); }
@@ -124,6 +129,7 @@ private:
 	bool renderpix = false;
 	bool bUseZBuf = true;
 	bool bSpherical = false;
+	bool bLabelsActive = false;
 };
 
 #endif // !__VKCLIENT_VKVPLANET_H

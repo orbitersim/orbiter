@@ -934,3 +934,20 @@ void VkVPlanet::RenderDot(VkCommandBuffer cmd)
 		6);
 	const_cast<VkScene *>(scn)->PopCameraFrustumLimits();
 }
+
+void VkVPlanet::ActivateLabels(bool activate)
+{
+	bLabelsActive = activate;
+	if (surfmgr2) {
+		if (activate)
+			surfmgr2->CreateLabels();
+		else
+			surfmgr2->DeleteLabels();
+	}
+}
+
+void VkVPlanet::RenderLabels(VkPad *skp, oapi::Font **labelfont, int *fontidx)
+{
+	if (surfmgr2 && active && bLabelsActive && skp)
+		surfmgr2->RenderLabels(skp, labelfont, fontidx);
+}

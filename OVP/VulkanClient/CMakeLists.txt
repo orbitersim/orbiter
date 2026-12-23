@@ -70,6 +70,7 @@ set(VKCLIENT_SOURCES
   VkTexArchive.cpp
   VkRingMgr.cpp
   VkTileMgr.cpp
+  VkTileLabel.cpp
   VkTileMgr2.cpp
   VkSurfMgr2.cpp
   VkCloudMgr2.cpp
@@ -112,6 +113,7 @@ set(VKCLIENT_HEADERS
   VkTexArchive.h
   VkRingMgr.h
   VkTileMgr.h
+  VkTileLabel.h
   VkTileMgr2.h
   VkTileMgr2_imp.hpp
   VkSurfMgr2.h

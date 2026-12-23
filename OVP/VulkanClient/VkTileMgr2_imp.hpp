@@ -464,11 +464,9 @@ void VkTileManager2<TileType>::SetSubtreeLabels(QuadTreeNode<TileType> *node, bo
 	if (!node || !node->Entry())
 		return;
 	node->Entry()->EnableLabels(activate);
-	if (activate) {
-		for (int i = 0; i < 4; ++i) {
-			if (node->Child(i))
-				SetSubtreeLabels(node->Child(i), true);
-		}
+	for (int i = 0; i < 4; ++i) {
+		if (node->Child(i))
+			SetSubtreeLabels(node->Child(i), activate);
 	}
 }
 

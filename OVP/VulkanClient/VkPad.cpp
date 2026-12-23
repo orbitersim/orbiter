@@ -1583,6 +1583,11 @@ DWORD VkPad::GetCharSize()
 	return cfont ? cfont->GetCharSize() : 0;
 }
 
+DWORD VkPad::GetLineHeight() const
+{
+	return cfont ? DWORD(cfont->GetLineHeight()) : 0u;
+}
+
 DWORD VkPad::GetTextWidth(const char *str, int len)
 {
 	return cfont ? cfont->GetTextLength(str, len) : 0;

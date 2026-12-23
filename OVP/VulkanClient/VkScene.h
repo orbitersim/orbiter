@@ -24,6 +24,11 @@ class VkCelSphere;
 class VkMeshRenderer;
 class VkPlanetRenderer;
 
+namespace oapi {
+class Font;
+class Sketchpad;
+}
+
 #define RENDERPASS_UNKNOWN      0x0000
 #define RENDERPASS_MAINSCENE    0x0001
 #define RENDERPASS_ENVCAM       0x0002
@@ -187,6 +192,7 @@ private:
 	VECTOR3 ComputeSkyColour() const;
 	float ComputeNearClipPlane();
 	bool UpdateCamVis();
+	void RenderObjectMarker(oapi::Sketchpad *pSkp, const VECTOR3 &gpos, const std::string &label1, const std::string &label2, int mode, int scale) const;
 
 	oapi::VulkanClient *gc = nullptr;
 	DWORD viewW = 0;
@@ -212,6 +218,8 @@ private:
 	std::unique_ptr<VkCelSphere> celSphere;
 	std::unique_ptr<VkMeshRenderer> meshRenderer;
 	std::unique_ptr<VkPlanetRenderer> planetRenderer;
+	oapi::Font *labelFont[4] = { nullptr, nullptr, nullptr, nullptr };
+	bool surfLabelsActive = false;
 };
 
 #endif // !__VKCLIENT_VKSCENE_H
