@@ -197,7 +197,7 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 	// Parse the config ourselves here so that the Orbiter.log file ends up in the work dir
 	char logname[MAX_PATH];
 	CFG_DIRPRM &dirprm = g_pOrbiter->Cfg()->CfgDirPrm;
-	if(dirprm.bOverlay && dirprm.WorkDir.size()) {
+	if(dirprm.bOverlay && dirprm.WorkDir.size() && !VFS::IsInsideCwd(dirprm.WorkDir.c_str())) {
 		std::error_code ec;
 		std::filesystem::create_directories(dirprm.WorkDir.c_str(), ec);
 		snprintf(logname, sizeof(logname), "%s/Orbiter.log", dirprm.WorkDir.c_str());

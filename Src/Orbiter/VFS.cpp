@@ -141,7 +141,6 @@ namespace VFS
 	static bool AddOverlay(const char *path);
 	static bool SetWriteDirectory(const char *path);
 
-
 	void InitVFS()
 	{
 		// Always register the protocol since it's always used in void orbiter::ScenarioTab::ScenarioChanged ()
@@ -247,21 +246,48 @@ namespace VFS
 		return true;
 	}
 
+
+	bool IsInsideCwd(const char *directory)
+	{
+		std::error_code ec;
+
+		const std::filesystem::path cwd = std::filesystem::canonical(std::filesystem::current_path(), ec);
+		if (ec) return false;
+
+		const std::filesystem::path dir = std::filesystem::weakly_canonical(directory, ec);
+		if (ec) return false;
+
+		auto cwdIt = cwd.begin();
+		auto dirIt = dir.begin();
+
+		for (; cwdIt != cwd.end(); ++cwdIt, ++dirIt) {
+			if (dirIt == dir.end() || *cwdIt != *dirIt)
+				return false;
+		}
+
+		return true;
+	}
+
 	bool SetWriteDirectory(const char *path)
 	{
+		if(IsInsideCwd(path)) {
+			oapiWriteLogV("VFS: WorkDir cannot point inside the installation directory", path);
+			return false;
+		}
+
 		char modpath[MAX_PATH];
 		FixedBuffer fb(modpath);
 		fb.copy(path);
 		fb /= "Modules";
 		if(!fb.valid()) {
-			oapiWriteLogV("VFS: write path too long (%s)", path);
+			oapiWriteLogV("VFS: WorkDir too long (%s)", path);
 			return false;
 		}
 
 		std::error_code ec;
 		std::filesystem::create_directories(path, ec);
 		if(ec) {
-			oapiWriteLogV("VFS: error creating write path (%s)", path);
+			oapiWriteLogV("VFS: error creating WorkDir (%s)", path);
 			return false;
 		}
 

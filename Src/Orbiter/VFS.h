@@ -3,11 +3,12 @@
 
 #pragma once
 #include "VFSAPI.h"
-#include <windows.h>
+#include <string>
 
 
 namespace VFS
 {
 	void InitVFS();
 	std::string GetWritePath();
+	bool IsInsideCwd(const char *directory);
 };

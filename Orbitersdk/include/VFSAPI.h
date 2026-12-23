@@ -18,6 +18,7 @@
 // When the feature is enabled, all modifications to a file are done in a working directory.
 // New files are created there. Modifying an existing file will first copy the original file
 // to the working directory and then modify it.
+// The working directory *must* point outside the installation directory or the overlay will be disabled.
 // 
 // A minimal set of wrappers for opening files/streams is provided, along with some helpers
 // mimicking the std::filesystem API
