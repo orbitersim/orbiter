@@ -61,16 +61,17 @@ static int vfs_loader(lua_State *L) {
 	lua_getglobal(L, "package");
 	lua_getfield(L, -1, "path");
 	const char *pathStr = lua_tostring(L, -1);
-	lua_pop(L, 2);
 
 	if (!pathStr) {
-		lua_pushnil(L);
-		lua_pushstring(L, "package.path is not defined");
-		return 2;
+		lua_pop(L, 2);
+		lua_pushstring(L, "\n\tVFS: package.path is not defined");
+		return 1;
 	}
+	std::string paths = pathStr;
+	lua_pop(L, 2);
 
 	// Split package.path and iterate over each entry
-	for (auto &path: splitPaths(pathStr)) {
+	for (auto &path: splitPaths(paths)) {
 		// Replace '?' with modpath
 		// We modify inplace since the containing vector is temporary
 		size_t pos = path.find('?');
@@ -79,18 +80,15 @@ static int vfs_loader(lua_State *L) {
 
 		if (VFS::is_regular_file(path.c_str())) {
 			char rpath[MAX_PATH];
-			if(luaL_loadfile(L, VFS::resolve_path(rpath, path.c_str()))) {
-				lua_pushnil(L);
-				lua_pushfstring(L, "Error loading %s\n", modname);
-				return 2;
-			}
+			// luaL_loadfile will push an error string instead of the compiled chunk if it fails
+			// so we don't need to check it's returned value
+			luaL_loadfile(L, VFS::resolve_path(rpath, path.c_str()));
 			return 1;
 		}
 	}
 
-	lua_pushnil(L);
-	lua_pushfstring(L, "Cannot open module '%s'", modname);
-	return 2;
+	lua_pushfstring(L, "\n\tVFS: Cannot open module '%s'", modname);
+	return 1;
 }
 
 // Custom implementation of dofile that takes VFS into account
@@ -852,9 +850,15 @@ void Interpreter::LoadVFS()
 	lua_getglobal(L, "package");
 	lua_getfield(L, -1, "loaders");
 
+	// Insert our VFS loader between the default package.preload and standard loaders
 	int len = lua_objlen(L, -1);
+	for (int i = len; i >= 2; --i) {
+		lua_rawgeti(L, -1, i);
+		lua_rawseti(L, -2, i + 1);
+	}
+
 	lua_pushcfunction(L, vfs_loader);
-	lua_rawseti(L, -2, len + 1);
+	lua_rawseti(L, -2, 2);
 
 	lua_pop(L, 2);
 	
