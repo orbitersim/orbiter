@@ -534,28 +534,24 @@ int SpiceBody::clbkEphemeris(double mjd, int req, double* r)
 			r[11] = r[5] = state[4] * 1000.0;
 			r[10] = r[4] = state[5] * 1000.0;
 			resp |= EPHEM_TRUEPOS | EPHEM_TRUEVEL;
-		}
-		if (req & (EPHEM_BARYPOS | EPHEM_BARYVEL))
-		{
-			resp |= EPHEM_BARYPOS | EPHEM_BARYVEL;
-			if(body_id != 10){
-				if (bary_id != body_id){
-					// body with sattelits - return TRUEPOS/TRUEVEL/BARYPOS/BARYVEL relative to PARENTBODY
-					lt = 0.0;
-					spkgeo_c(bary_id, t, "ECLIPJ2000", origin_id, state, &lt);
-					r[6] = state[0] * 1000.0;
-					r[8] = state[1] * 1000.0;
-					r[7] = state[2] * 1000.0;
-					r[9] = state[3] * 1000.0;
-					r[11] = state[4] * 1000.0;
-					r[10] = state[5] * 1000.0;
-				}
-				else
-				{
-					// body without sattelits  return TRUEPOS/TRUEVEL = BARYPOS/BARYVEL relative to PARENTBODY
-					resp |= EPHEM_BARYISTRUE;
-				}
+
+			if (bary_id != body_id){
+				// body with satellites - return TRUEPOS/TRUEVEL/BARYPOS/BARYVEL relative to PARENTBODY
+				lt = 0.0;
+				spkgeo_c(bary_id, t, "ECLIPJ2000", origin_id, state, &lt);
+				r[6] = state[0] * 1000.0;
+				r[8] = state[1] * 1000.0;
+				r[7] = state[2] * 1000.0;
+				r[9] = state[3] * 1000.0;
+				r[11] = state[4] * 1000.0;
+				r[10] = state[5] * 1000.0;
 			}
+			else
+			{
+				// body without satellites  return TRUEPOS/TRUEVEL = BARYPOS/BARYVEL relative to PARENTBODY
+				resp |= EPHEM_BARYISTRUE;
+			}
+			
 		}
 	}
 	else
