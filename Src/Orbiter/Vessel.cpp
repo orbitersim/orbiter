@@ -40,6 +40,7 @@
 #include "Mesh.h"
 #include "CollisionCore.h"
 #include "elevmgr.h"
+#include "Input/Controller.h"
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -2071,11 +2072,11 @@ void Vessel::ApplyUserAttitudeControls (float *ctrlKeyboard, float *ctrlJoystick
 	if (bFRplayback) return;
 	// ignore user controls during playback
 
-    for(int i = 0; i < 15; i++) {
-        ctrlTotal[i] = ctrlJoystick[i];
-    }
+	for(int i = 0; i < 15; i++) {
+		ctrlTotal[i] = ctrlJoystick[i];
+	}
 
-    // Add keyboard inputs taking AF/RCS modes into account
+	// Add keyboard inputs taking AF/RCS modes into account
 	if (attmode) { // RCS thrusters
 		if (attmode == 1) { // rotational mode
 			ctrlTotal[THGROUP_ATT_PITCHUP]   += ctrlKeyboard[THGROUP_ATT_PITCHUP];
@@ -2100,12 +2101,12 @@ void Vessel::ApplyUserAttitudeControls (float *ctrlKeyboard, float *ctrlJoystick
 		if (ctrlsurfmode & 4) airfoils[AIRCTRL_AILERON]  += ctrlKeyboard[THGROUP_ATT_BANKRIGHT] - ctrlKeyboard[THGROUP_ATT_BANKLEFT];
 	}
 
-    for(int i = 0; i < 6; i++) {
+	for(int i = 0; i < 6; i++) {
 		SetControlSurfaceLevel((AIRCTRL_TYPE)i, std::clamp(airfoils[i], -1.0f, 1.0f), true);
 	}
 
 	for(int i = 0; i < 15; i++) {
-//        SetThrusterGroupLevel ((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
+//		SetThrusterGroupLevel ((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
 		IncThrusterGroupOverride((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
 	}
 }
@@ -3807,7 +3808,7 @@ int Vessel::ConsumeDirectKey (char *buffer)
 	}
 }
 
-int Vessel::ConsumeBufferedKey (uint8_t key, bool down, char *kstate)
+int Vessel::ConsumeBufferedKey (DWORD key, bool down, char *kstate)
 {
 	int res;
 	const Keymap &keymap = g_pOrbiter->keymap;
@@ -11056,8 +11057,6 @@ bool VESSEL::MeshgroupTransform (VISHANDLE vis, const MESHGROUP_TRANSFORM &mt) c
 {
 	return false; // not supported yet
 }
-
-#include "Input/Controller.h"
 
 void VESSEL::SubscribeActionGroup(ACTIONGROUP_HANDLE h, CbAction cbAction, void *context)
 {

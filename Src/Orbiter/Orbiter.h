@@ -4,6 +4,7 @@
 #ifndef ORBITER_H
 #define ORBITER_H
 
+#include <vector>
 #include "Config.h"
 #include "Select.h"
 #include "Keymap.h"
@@ -12,6 +13,12 @@
 #include "Mesh.h"
 #include "TimeData.h"
 #include <chrono>
+
+// Same layout as the DI struct to keep the keyboard code unchanged
+struct DIDEVICEOBJECTDATA {
+	DWORD dwOfs;  // key code
+	DWORD dwData; // 0x80 if pressed
+};
 
 class Config;
 class State;
@@ -92,6 +99,8 @@ public:
 	const char *KeyState() const;
 	void HandleKeyDown(WPARAM wParam, LPARAM lParam);
 	void HandleKeyUp(WPARAM wParam, LPARAM lParam);
+	std::vector<DIDEVICEOBJECTDATA> keyEvents;
+	void QueueKeyEvent (uint8_t key, bool down);
 
 	// dialog box processing
 	HWND OpenDialog (int id, DLGPROC pDlg, void *context = 0); // This version expects the dialog resource in the Orbiter instance
@@ -318,13 +327,13 @@ protected:
 	HRESULT UserInput ();
 	void KbdInputImmediate_System    (char *kstate);
 	void KbdInputImmediate_OnRunning (char *buffer);
-	void KbdInputBuffered_System     (char *kstate, uint8_t key);
-	void KbdInputBuffered_OnRunning  (char *kstate, uint8_t key);
+	void KbdInputBuffered_System     (char *kstate, DIDEVICEOBJECTDATA *dod, DWORD n);
+	void KbdInputBuffered_OnRunning  (char *kstate, DIDEVICEOBJECTDATA *dod, DWORD n);
 	void UserJoyInput ();
 	bool MouseEvent (UINT event, DWORD state, DWORD x, DWORD y);
 	bool BroadcastMouseEvent (UINT event, DWORD state, DWORD x, DWORD y);
 	bool BroadcastImmediateKeyboardEvent (char *kstate);
-	void BroadcastBufferedKeyboardEvent (char *kstate, uint8_t key);
+	void BroadcastBufferedKeyboardEvent (char *kstate, DIDEVICEOBJECTDATA *dod, DWORD n);
 
 	void BroadcastGlobalInit();
 
