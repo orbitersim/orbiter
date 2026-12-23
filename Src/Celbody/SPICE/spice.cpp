@@ -533,7 +533,7 @@ int SpiceBody::clbkEphemeris(double mjd, int req, double* r)
 			r[9] = r[3] = state[3] * 1000.0;
 			r[11] = r[5] = state[4] * 1000.0;
 			r[10] = r[4] = state[5] * 1000.0;
-			resp |= EPHEM_TRUEPOS | EPHEM_TRUEVEL;
+			resp |= EPHEM_TRUEPOS | EPHEM_TRUEVEL | EPHEM_BARYPOS | EPHEM_BARYVEL;
 
 			if (bary_id != body_id){
 				// body with satellites - return TRUEPOS/TRUEVEL/BARYPOS/BARYVEL relative to PARENTBODY
