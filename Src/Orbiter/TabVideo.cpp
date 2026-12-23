@@ -158,20 +158,22 @@ void orbiter::DefVideoTab::ScanDir(HWND hTab, const char *dir)
 {
 	VFS::enumerate(dir, [&](const char *entry) {
 		char clientname[MAX_PATH];
-		char modulepath[MAX_PATH];
+		char modulerpath[MAX_PATH];
 		VFS::stem(clientname, entry);
 		if (VFS::is_directory(entry)) {
+			char modulepath[MAX_PATH];
 			snprintf(modulepath, sizeof(modulepath), "%s/%s/%s.dll", dir, clientname, clientname);
 			if (!VFS::exists(modulepath))
 				return;
+			VFS::resolve_path(modulerpath, modulepath);
 		}
 		else if (VFS::has_extension(entry, "dll"))
-			VFS::resolve_path(modulepath, entry);
+			VFS::resolve_path(modulerpath, entry);
 		else
 			return;
 
 		// We've found a potential module DLL. Load it.
-		HMODULE hMod = LoadLibraryEx(modulepath, 0, LOAD_LIBRARY_AS_DATAFILE);
+		HMODULE hMod = LoadLibraryEx(modulerpath, 0, LOAD_LIBRARY_AS_DATAFILE);
 		if (hMod) {
 			char catstr[256];
 			// read category string
@@ -180,6 +182,7 @@ void orbiter::DefVideoTab::ScanDir(HWND hTab, const char *dir)
 					SendDlgItemMessage(hTab, IDC_VID_COMBO_MODULE, CB_ADDSTRING, 0, (LPARAM)clientname);
 				}
 			}
+			FreeLibrary(hMod);
 		}
 	});
 }
