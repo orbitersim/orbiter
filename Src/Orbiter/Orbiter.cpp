@@ -1312,6 +1312,7 @@ bool Orbiter::KillVessels ()
 	for (i = n-1; i >= 0; i--) {
 		if (g_psys->GetVessel(i)->KillPending()) {
 			Vessel *vessel = g_psys->GetVessel(i);
+			InputController::DeleteVessel(vessel);
 			// switch to new focus object
 			if (vessel == g_focusobj) {
 				if (vessel->ProxyVessel() && !vessel->ProxyVessel()->KillPending()) {

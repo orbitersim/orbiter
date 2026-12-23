@@ -108,8 +108,20 @@ void InputController::ScanControllers()
 
 void InputController::SessionStarted()
 {
+    vesselActionGroups.clear();
     for(auto &[id, js]: joysticks)
         js->HoldAxes();
+}
+
+void InputController::DeleteVessel(Vessel *vessel)
+{
+    if(vessel == currentVessel) {
+        auto [first, last] = vesselActionGroups.equal_range(vessel);
+        for(auto it = first; it != last; ++it)
+            it->second.actionGroup->SetAction(NULL, NULL);
+        currentVessel = NULL;
+    }
+    vesselActionGroups.erase(vessel);
 }
 
 void InputController::FocusChanged(Vessel *newVessel) {
