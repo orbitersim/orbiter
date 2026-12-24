@@ -40,6 +40,7 @@
 #include "Mesh.h"
 #include "CollisionCore.h"
 #include "elevmgr.h"
+#include "Input/Controller.h"
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -2071,33 +2072,47 @@ void Vessel::ClearVariableDragElements ()
 
 // ==============================================================
 
-void Vessel::ApplyUserAttitudeControls (DWORD *ctrl)
+void Vessel::ApplyUserAttitudeControls (float *ctrlKeyboard, float *ctrlJoystick, float *airfoils, float *ctrlTotal /* out */)
 {
 	if (bFRplayback) return;
-	// ignore user controls during playback 
+	// ignore user controls during playback
 
+	for(int i = 0; i < 15; i++) {
+		ctrlTotal[i] = ctrlJoystick[i];
+	}
+
+	// Add keyboard inputs taking AF/RCS modes into account
 	if (attmode) { // RCS thrusters
 		if (attmode == 1) { // rotational mode
-			IncThrusterGroupOverride (THGROUP_ATT_PITCHUP,   0.001*ctrl[THGROUP_ATT_PITCHUP]);
-			IncThrusterGroupOverride (THGROUP_ATT_PITCHDOWN, 0.001*ctrl[THGROUP_ATT_PITCHDOWN]);
-			IncThrusterGroupOverride (THGROUP_ATT_YAWLEFT,   0.001*ctrl[THGROUP_ATT_YAWLEFT]);
-			IncThrusterGroupOverride (THGROUP_ATT_YAWRIGHT,  0.001*ctrl[THGROUP_ATT_YAWRIGHT]);
-			IncThrusterGroupOverride (THGROUP_ATT_BANKLEFT,  0.001*ctrl[THGROUP_ATT_BANKLEFT]);
-			IncThrusterGroupOverride (THGROUP_ATT_BANKRIGHT, 0.001*ctrl[THGROUP_ATT_BANKRIGHT]);
+			ctrlTotal[THGROUP_ATT_PITCHUP]   += ctrlKeyboard[THGROUP_ATT_PITCHUP];
+			ctrlTotal[THGROUP_ATT_PITCHDOWN] += ctrlKeyboard[THGROUP_ATT_PITCHDOWN];
+			ctrlTotal[THGROUP_ATT_YAWLEFT]   += ctrlKeyboard[THGROUP_ATT_YAWLEFT];
+			ctrlTotal[THGROUP_ATT_YAWRIGHT]  += ctrlKeyboard[THGROUP_ATT_YAWRIGHT];
+			ctrlTotal[THGROUP_ATT_BANKLEFT]  += ctrlKeyboard[THGROUP_ATT_BANKLEFT];
+			ctrlTotal[THGROUP_ATT_BANKRIGHT] += ctrlKeyboard[THGROUP_ATT_BANKRIGHT];
 		} else {            // translational mode
-			IncThrusterGroupOverride (THGROUP_ATT_RIGHT,     0.001*ctrl[THGROUP_ATT_RIGHT]);
-			IncThrusterGroupOverride (THGROUP_ATT_LEFT,      0.001*ctrl[THGROUP_ATT_LEFT]);
-			IncThrusterGroupOverride (THGROUP_ATT_UP,        0.001*ctrl[THGROUP_ATT_UP]);
-			IncThrusterGroupOverride (THGROUP_ATT_DOWN,      0.001*ctrl[THGROUP_ATT_DOWN]);
-			IncThrusterGroupOverride (THGROUP_ATT_FORWARD,   0.001*ctrl[THGROUP_ATT_FORWARD]);
-			IncThrusterGroupOverride (THGROUP_ATT_BACK,      0.001*ctrl[THGROUP_ATT_BACK]);
+			ctrlTotal[THGROUP_ATT_RIGHT]   += ctrlKeyboard[THGROUP_ATT_RIGHT];
+			ctrlTotal[THGROUP_ATT_LEFT]    += ctrlKeyboard[THGROUP_ATT_LEFT];
+			ctrlTotal[THGROUP_ATT_UP]      += ctrlKeyboard[THGROUP_ATT_UP];
+			ctrlTotal[THGROUP_ATT_DOWN]    += ctrlKeyboard[THGROUP_ATT_DOWN];
+			ctrlTotal[THGROUP_ATT_FORWARD] += ctrlKeyboard[THGROUP_ATT_FORWARD];
+			ctrlTotal[THGROUP_ATT_BACK]    += ctrlKeyboard[THGROUP_ATT_BACK];
 		}
 	}
 
 	if (ctrlsurfmode) { // airfoil control surfaces
-		if (ctrlsurfmode & 1) SetControlSurfaceLevel (AIRCTRL_ELEVATOR, 0.001*ctrl[THGROUP_ATT_PITCHUP]-0.001*ctrl[THGROUP_ATT_PITCHDOWN],true);
-		if (ctrlsurfmode & 2) SetControlSurfaceLevel (AIRCTRL_RUDDER,   0.001*ctrl[THGROUP_ATT_YAWRIGHT]-0.001*ctrl[THGROUP_ATT_YAWLEFT],true);
-		if (ctrlsurfmode & 4) SetControlSurfaceLevel (AIRCTRL_AILERON,  0.001*ctrl[THGROUP_ATT_BANKRIGHT]-0.001*ctrl[THGROUP_ATT_BANKLEFT],true);
+		if (ctrlsurfmode & 1) airfoils[AIRCTRL_ELEVATOR] += ctrlKeyboard[THGROUP_ATT_PITCHUP]   - ctrlKeyboard[THGROUP_ATT_PITCHDOWN];
+		if (ctrlsurfmode & 2) airfoils[AIRCTRL_RUDDER]   += ctrlKeyboard[THGROUP_ATT_YAWRIGHT]  - ctrlKeyboard[THGROUP_ATT_YAWLEFT];
+		if (ctrlsurfmode & 4) airfoils[AIRCTRL_AILERON]  += ctrlKeyboard[THGROUP_ATT_BANKRIGHT] - ctrlKeyboard[THGROUP_ATT_BANKLEFT];
+	}
+
+	for(int i = 0; i < 6; i++) {
+		SetControlSurfaceLevel((AIRCTRL_TYPE)i, std::clamp(airfoils[i], -1.0f, 1.0f), true);
+	}
+
+	for(int i = 0; i < 15; i++) {
+//		SetThrusterGroupLevel ((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
+		IncThrusterGroupOverride((THGROUP_TYPE)i, std::clamp(ctrlTotal[i], 0.0f, 1.0f));
 	}
 }
 
@@ -11515,6 +11530,16 @@ bool VESSEL::MeshgroupTransform (VISHANDLE vis, const MESHGROUP_TRANSFORM &mt) c
 {
 	return false; // not supported yet
 }
+
+void VESSEL::SubscribeActionGroup(ACTIONGROUP_HANDLE h, CbAction cbAction, void *context)
+{
+    InputController::SubscribeActionGroup(h, vessel, cbAction, context);
+}
+void VESSEL::UnsubscribeActionGroup(ACTIONGROUP_HANDLE h)
+{
+    InputController::UnsubscribeActionGroup(h, vessel);
+}
+
 
 // ==============================================================
 // Obsolete VESSEL methods

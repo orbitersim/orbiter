@@ -51,6 +51,11 @@
 
 #include "Tracy.hpp"
 
+// Prevent conflicts with KMOD_* from Keymap.h
+#define SDL_DISABLE_OLD_NAMES
+#include <SDL3/SDL.h>
+#include "Input/Controller.h"
+
 namespace fs = std::filesystem;
 
 using namespace std;
@@ -176,6 +181,14 @@ class PlaybackAnnotation: public ScreenAnnotation
 		}
 };
 
+// true if the main or a detached ImGui window has focus
+static bool OrbiterHasFocus()
+{
+	DWORD pid = 0;
+	GetWindowThreadProcessId (GetForegroundWindow(), &pid);
+	return pid == GetCurrentProcessId();
+}
+
 // =======================================================================
 // WinMain()
 // Application entry containing message loop
@@ -186,6 +199,8 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 #ifdef _CRTDBG_MAP_ALLOC
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
 #endif
+	SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+	SDL_Init(SDL_INIT_JOYSTICK);
 
 	// Verify working directory
 	char dir[1024];
@@ -218,6 +233,7 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 	srand(12345);
 
 	oapiRegisterCustomControls(hInstance);
+	InputController::GlobalInit();
 
 	HRESULT hr;
 	// Create application
@@ -231,7 +247,12 @@ INT WINAPI WinMain (HINSTANCE hInstance, HINSTANCE, LPSTR strCmdLine, INT nCmdSh
 	setlocale (LC_CTYPE, "");
 
 	g_pOrbiter->Run ();
+
+	InputController::GlobalExit();
+
 	delete g_pOrbiter;
+	
+	SDL_Quit();
 	return 0;
 }
 
@@ -307,7 +328,6 @@ Orbiter::Orbiter ()
 	timeBeginPeriod(1);
 
 	m_sMasterConfigFile = DefaultMasterConfigFile;
-	pDI             = new DInput(this); TRACENEW
 	pConfig         = new Config; TRACENEW
 	pState          = NULL;
 	m_pLaunchpad    = NULL;
@@ -342,13 +362,17 @@ Orbiter::Orbiter ()
 	D3DMathSetup();
 	script          = NULL;
 	memstat = nullptr;
+
 	simheapsize     = 0;
 
 	for (int i = 0; i < 15; i++)
-		ctrlKeyboard[i] = ctrlJoystick[i] = ctrlTotal[i] = 0; // reset keyboard and joystick attitude requests
+		ctrlKeyboard[i] = ctrlJoystick[i] = 0.0f; // reset keyboard and joystick attitude requests
+
+	for (int i = 0; i < 6; i++)
+		airfoils[i] = 0.0f;
 
 	memset (simkstate, 0, 256);
-
+	memset (keystate, 0, 256);
 
 	RegisterMenuCmd("Ship",     "MenuInfoBar/ship.png",     [](void *) {g_pOrbiter->DlgMgr()->EnsureEntry<DlgFocus>();});
 	RegisterMenuCmd("Camera",   "MenuInfoBar/camera.png",   [](void *) {g_pOrbiter->DlgMgr()->EnsureEntry<DlgCamera>();});
@@ -366,7 +390,6 @@ Orbiter::Orbiter ()
 		});
 	RegisterMenuCmd("Save",     "MenuInfoBar/save.png",     [](void *) {g_pOrbiter->Quicksave();});
 	RegisterMenuCmd("Exit",     "MenuInfoBar/exit.png",     [](void *) {PostMessage(g_pOrbiter->GetRenderWnd(), WM_CLOSE, 0, 0);});
-
 }
 
 //-----------------------------------------------------------------------------
@@ -376,6 +399,10 @@ Orbiter::Orbiter ()
 Orbiter::~Orbiter ()
 {
 	CloseApp ();
+}
+
+bool Orbiter::IsActive() const {
+	return bActive || OrbiterHasFocus();
 }
 
 //-----------------------------------------------------------------------------
@@ -407,11 +434,6 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 			pConfig->Read(memStream);
 	}
 	strcpy (cfgpath, pConfig->CfgDirPrm.ConfigDir);   cfglen = strlen (cfgpath);
-
-	if (FAILED (hr = pDI->Create (hInstance))) return hr;
-
-	// validate configuration
-	if (pConfig->CfgJoystickPrm.Joy_idx > GetDInput()->NumJoysticks()) pConfig->CfgJoystickPrm.Joy_idx = 0;
 
 	// Read key mapping from file (or write default keymap)
 	if (!keymap.Read ("keymap.cfg")) keymap.Write ("keymap.cfg");
@@ -509,7 +531,6 @@ VOID Orbiter::CloseApp (bool fast_shutdown)
 		DeactivateRoughType();
 
 	if (!fast_shutdown) {
-		delete pDI;
 		if (memstat) delete memstat;
 		if (pConfig)  delete pConfig;
 		if (m_pLaunchpad) delete m_pLaunchpad;
@@ -744,20 +765,9 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 		m_pConsole = new orbiter::ConsoleNG(this);
 	}
 
-	pDI->SetRenderWindow(hRenderWnd);
-
 	if (hRenderWnd) {
 		bActive = true;
-
-		// Create keyboard device
-		if (!pDI->CreateKbdDevice ()) {
-			CloseSession ();
-			return 0;
-		}
-
-		// Create joystick device
-		if (pDI->CreateJoyDevice ())
-			plZ4 = 1; // invalidate
+		InputController::SessionStarted();
 	}
 
 	if (gclient) {
@@ -883,13 +893,6 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 	if (m_pConsole)
 		m_pConsole->EchoIntro();
 
-	// suppress throttle update on launch
-	if (pDI->joyprop.bThrottle && pCfg->CfgJoystickPrm.bThrottleIgnore) {
-		DIJOYSTATE2 js;
-		if (pDI->PollJoystick(&js))
-			plZ4 = *(long*)(((BYTE*)&js) + pDI->joyprop.ThrottleOfs) >> 3;
-	}
-
 	return hRenderWnd;
 }
 
@@ -962,8 +965,6 @@ void Orbiter::CloseSession ()
 			it->pModule->clbkSimulationEnd();
 
 		hRenderWnd = NULL;
-		pDI->DestroyDevices();
-		pDI->SetRenderWindow(NULL);
 
 		m_pLaunchpad->ShowWaitPage (false);
 	} else {
@@ -977,7 +978,6 @@ void Orbiter::CloseSession ()
 			it->pModule->clbkSimulationEnd();
 
 		hRenderWnd = NULL;
-		pDI->DestroyDevices();
 		CloseApp (true);
 		if (pConfig->CfgDebugPrm.ShutdownMode == 2 || bFastExit) {
 			LOGOUT("**** Fast process shutdown\r\n");
@@ -1076,12 +1076,14 @@ INT Orbiter::Run ()
 			}
 		} else {
 			if (bSession) {
-				if (bAllowInput) bActive = true, bAllowInput = false;
 				if (BeginTimeStep (bRunning)) {
 					UpdateWorld();
 					EndTimeStep (bRunning);
 					if (bVisible) {
-						if (bActive) UserInput ();
+						if (IsActive() || bAllowInput) {
+							UserInput ();
+							bAllowInput = false;
+						}
 						bRenderOnce = TRUE;
 					}
 					if (bRunning && bCapture) {
@@ -1113,12 +1115,14 @@ INT Orbiter::Run ()
 void Orbiter::SingleFrame ()
 {
 	if (bSession) {
-		if (bAllowInput) bActive = true, bAllowInput = false;
 		if (BeginTimeStep (bRunning)) {
 			UpdateWorld();
 			EndTimeStep (bRunning);
 			if (bVisible) {
-				if (bActive) UserInput ();
+				if (IsActive() || bAllowInput) {
+					UserInput ();
+					bAllowInput = false;
+				}
 				Render3DEnvironment();
 			}
 		}
@@ -1198,8 +1202,6 @@ void Orbiter::OnOptionChanged(DWORD cat, DWORD item)
 {
 	if (gclient)
 		gclient->clbkOptionChanged(cat, item);
-	if (pDI)
-		pDI->OptionChanged(cat, item);
 	if (g_psys)
 		g_psys->OptionChanged(cat, item);
 	if (g_pane)
@@ -1238,6 +1240,10 @@ void Orbiter::Freeze (bool bFreeze)
 Vessel *Orbiter::SetFocusObject (Vessel *vessel, bool setview)
 {
 	if (vessel == g_focusobj) return 0; // nothing to do
+
+	// Inform the controller manager before switching in case the user
+	// uses the current focused object in her callbacks
+	InputController::FocusChanged(vessel);
 
 	g_pfocusobj = g_focusobj;
 	g_focusobj = vessel;
@@ -1306,6 +1312,7 @@ bool Orbiter::KillVessels ()
 	for (i = n-1; i >= 0; i--) {
 		if (g_psys->GetVessel(i)->KillPending()) {
 			Vessel *vessel = g_psys->GetVessel(i);
+			InputController::DeleteVessel(vessel);
 			// switch to new focus object
 			if (vessel == g_focusobj) {
 				if (vessel->ProxyVessel() && !vessel->ProxyVessel()->KillPending()) {
@@ -1997,6 +2004,48 @@ const char *Orbiter::KeyState() const
 	return simkstate;
 }
 
+// Orbiter's OAPI keys are mapped to DirectInput keys
+// Reconstruct them here
+static uint8_t DIKFromLParam(LPARAM lParam)
+{
+    UINT scan = (lParam >> 16) & 0xFF;
+
+    if (lParam & (1 << 24))
+        scan |= 0x80; // DirectInput extended-key encoding
+
+    // Patch pause and numlock that are inverted
+    if (scan == 0x45) scan = 0xC5;        // Pause  -> DIK_PAUSE
+    else if (scan == 0xC5) scan = 0x45;   // NumLock -> DIK_NUMLOCK
+
+    return scan;
+}
+
+void Orbiter::HandleKeyDown(WPARAM wParam, LPARAM lParam)
+{
+    if((lParam & (1 << 30)) != 0) return; // Ignore auto repeats
+
+    UINT scan = DIKFromLParam(lParam);
+
+    keystate[scan] = 0x80;
+    QueueKeyEvent(scan, true);
+}
+
+void Orbiter::HandleKeyUp(WPARAM wParam, LPARAM lParam)
+{
+    UINT scan = DIKFromLParam(lParam);
+
+    if (!(keystate[scan] & 0x80)) return; // don't send up event if we didn't send a down event
+    keystate[scan] = 0;
+    QueueKeyEvent(scan, false);
+}
+
+void Orbiter::QueueKeyEvent(uint8_t key, bool down)
+{
+    if (!key || !bSession) return;
+
+    keyEvents.push_back({ key, down ? 0x80u : 0u });
+}
+
 //-----------------------------------------------------------------------------
 // Name: UserInput()
 // Desc: Process user input via DirectInput keyboard and joystick (but not
@@ -2005,20 +2054,17 @@ const char *Orbiter::KeyState() const
 HRESULT Orbiter::UserInput ()
 {
 	static char buffer[256];
-	DIDEVICEOBJECTDATA dod[10];
-	LPDIRECTINPUTDEVICE8 didev;
-	DWORD i, dwItems = 10;
-	HRESULT hr;
+	DWORD i;
 	bool skipkbd = false;
 
 	memset(simkstate, 0, 256);
-	for (i = 0; i < 15; i++) ctrlKeyboard[i] = ctrlJoystick[i] = 0; // reset keyboard and joystick attitude requests
+	for (i = 0; i < 15; i++) ctrlKeyboard[i] = 0.0f; // reset keyboard attitude requests
 
 	// skip keyboard if dialogs are open
 	if ((g_input && g_input->IsActive()) ||
 	    (g_select && g_select->IsActive())) skipkbd = true;
 
-	if (didev = GetDInput()->GetKbdDevice()) {
+	{
 		ImGuiIO& io = ImGui::GetIO();
 
 		// When focus-follows-mouse is active and the mouse is not over any
@@ -2029,12 +2075,9 @@ HRESULT Orbiter::UserInput ()
 			(pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse);
 
 		// keyboard input: immediate key interpretation
-		hr = didev->GetDeviceState (sizeof(buffer), &buffer);
-		if ((hr == DIERR_NOTACQUIRED || hr == DIERR_INPUTLOST) && SUCCEEDED (didev->Acquire()))
-			hr = didev->GetDeviceState (sizeof(buffer), &buffer);
+		memcpy(buffer, keystate, sizeof(buffer));
 
-		// Direct input bypasses the proc loop so we skip it here
-		if (SUCCEEDED (hr) && !imguiWantsKeyboard)
+		if (!imguiWantsKeyboard)
 			for (i = 0; i < 256; i++)
 				simkstate[i] |= buffer[i];
 		bool consume = BroadcastImmediateKeyboardEvent (simkstate);
@@ -2044,33 +2087,26 @@ HRESULT Orbiter::UserInput ()
 		}
 
 		// keyboard input: buffered key events
-		hr = didev->GetDeviceData (sizeof(DIDEVICEOBJECTDATA), dod, &dwItems, 0);
-		if ((hr == DIERR_NOTACQUIRED || hr == DIERR_INPUTLOST) && SUCCEEDED (didev->Acquire()))
-			hr = didev->GetDeviceData (sizeof(DIDEVICEOBJECTDATA), dod, &dwItems, 0);
-		if (SUCCEEDED (hr) && !imguiWantsKeyboard) {
+		std::vector<DIDEVICEOBJECTDATA> events;
+		events.swap(keyEvents); // move the data in case keyEvents is updated during the handlers
+		DIDEVICEOBJECTDATA *dod = events.data();
+		DWORD dwItems = (DWORD)events.size();
+		if (!imguiWantsKeyboard) {
 			BroadcastBufferedKeyboardEvent (buffer, dod, dwItems);
 			if (!skipkbd) {
 				KbdInputBuffered_System (buffer, dod, dwItems);
 				if (bRunning) KbdInputBuffered_OnRunning (buffer, dod, dwItems);
 			}
 		}
-		//if (hr == DI_BUFFEROVERFLOW) MessageBeep (-1);
 	}
-
-	for (i = 0; i < 15; i++) ctrlTotal[i] = ctrlKeyboard[i]; // update attitude requests
 
 	// joystick input
-	DIJOYSTATE2 js;
-	if (pDI->PollJoystick (&js)) {
-		UserJoyInput_System (&js);                  // general joystick functions
-		if (bRunning) UserJoyInput_OnRunning (&js); // joystick vessel control functions
-		for (i = 0; i < 15; i++) ctrlTotal[i] += ctrlJoystick[i]; // update thrust requests
-	}
+	UserJoyInput (); // joystick vessel control functions, updates ctrlJoystick and airfoils
 
 	g_camera->UpdateMouse();
 
 	// apply manual attitude control
-	g_focusobj->ApplyUserAttitudeControls (ctrlTotal);
+	g_focusobj->ApplyUserAttitudeControls (ctrlKeyboard, ctrlJoystick, airfoils, ctrlTotal);
 
 	return S_OK;
 }
@@ -2243,31 +2279,31 @@ void Orbiter::KbdInputImmediate_OnRunning (char *kstate)
 	// Reaction control system
 	if (bEnableAtt) {
 		// rotational mode
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSPitchUp))     ctrlKeyboard[THGROUP_ATT_PITCHUP]   = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSPitchUp))   ctrlKeyboard[THGROUP_ATT_PITCHUP]   =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSPitchDown))   ctrlKeyboard[THGROUP_ATT_PITCHDOWN] = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSPitchDown)) ctrlKeyboard[THGROUP_ATT_PITCHDOWN] =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSYawLeft))     ctrlKeyboard[THGROUP_ATT_YAWLEFT]   = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSYawLeft))   ctrlKeyboard[THGROUP_ATT_YAWLEFT]   =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSYawRight))    ctrlKeyboard[THGROUP_ATT_YAWRIGHT]  = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSYawRight))  ctrlKeyboard[THGROUP_ATT_YAWRIGHT]  =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSBankLeft))    ctrlKeyboard[THGROUP_ATT_BANKLEFT]  = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSBankLeft))  ctrlKeyboard[THGROUP_ATT_BANKLEFT]  =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSBankRight))   ctrlKeyboard[THGROUP_ATT_BANKRIGHT] = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSBankRight)) ctrlKeyboard[THGROUP_ATT_BANKRIGHT] =  100;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSPitchUp))     ctrlKeyboard[THGROUP_ATT_PITCHUP]   = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSPitchUp))   ctrlKeyboard[THGROUP_ATT_PITCHUP]   = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSPitchDown))   ctrlKeyboard[THGROUP_ATT_PITCHDOWN] = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSPitchDown)) ctrlKeyboard[THGROUP_ATT_PITCHDOWN] = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSYawLeft))     ctrlKeyboard[THGROUP_ATT_YAWLEFT]   = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSYawLeft))   ctrlKeyboard[THGROUP_ATT_YAWLEFT]   = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSYawRight))    ctrlKeyboard[THGROUP_ATT_YAWRIGHT]  = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSYawRight))  ctrlKeyboard[THGROUP_ATT_YAWRIGHT]  = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSBankLeft))    ctrlKeyboard[THGROUP_ATT_BANKLEFT]  = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSBankLeft))  ctrlKeyboard[THGROUP_ATT_BANKLEFT]  = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSBankRight))   ctrlKeyboard[THGROUP_ATT_BANKRIGHT] = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSBankRight)) ctrlKeyboard[THGROUP_ATT_BANKRIGHT] = 0.1f;
 		// linear mode
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSUp))          ctrlKeyboard[THGROUP_ATT_UP]        = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSUp))        ctrlKeyboard[THGROUP_ATT_UP]        =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSDown))        ctrlKeyboard[THGROUP_ATT_DOWN]      = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSDown))      ctrlKeyboard[THGROUP_ATT_DOWN]      =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSLeft))        ctrlKeyboard[THGROUP_ATT_LEFT]      = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSLeft))      ctrlKeyboard[THGROUP_ATT_LEFT]      =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSRight))       ctrlKeyboard[THGROUP_ATT_RIGHT]     = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSRight))     ctrlKeyboard[THGROUP_ATT_RIGHT]     =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSForward))     ctrlKeyboard[THGROUP_ATT_FORWARD]   = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSForward))   ctrlKeyboard[THGROUP_ATT_FORWARD]   =  100;
-		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSBack))        ctrlKeyboard[THGROUP_ATT_BACK]      = 1000;
-		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSBack))      ctrlKeyboard[THGROUP_ATT_BACK]      =  100;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSUp))          ctrlKeyboard[THGROUP_ATT_UP]        = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSUp))        ctrlKeyboard[THGROUP_ATT_UP]        = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSDown))        ctrlKeyboard[THGROUP_ATT_DOWN]      = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSDown))      ctrlKeyboard[THGROUP_ATT_DOWN]      = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSLeft))        ctrlKeyboard[THGROUP_ATT_LEFT]      = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSLeft))      ctrlKeyboard[THGROUP_ATT_LEFT]      = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSRight))       ctrlKeyboard[THGROUP_ATT_RIGHT]     = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSRight))     ctrlKeyboard[THGROUP_ATT_RIGHT]     = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSForward))     ctrlKeyboard[THGROUP_ATT_FORWARD]   = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSForward))   ctrlKeyboard[THGROUP_ATT_FORWARD]   = 0.1f;
+		if      (keymap.IsLogicalKey (kstate, OAPI_LKEY_RCSBack))        ctrlKeyboard[THGROUP_ATT_BACK]      = 1.0f;
+		else if (keymap.IsLogicalKey (kstate, OAPI_LKEY_LPRCSBack))      ctrlKeyboard[THGROUP_ATT_BACK]      = 0.1f;
 	}
 
 	// Elevator trim control
@@ -2379,7 +2415,7 @@ void Orbiter::KbdInputBuffered_OnRunning (char *kstate, DIDEVICEOBJECTDATA *dod,
 
 		} else if (KEYMOD_SHIFT (kstate)) {  // Shift-key combinations (reserved for MFD control)
 
-			int id = (KEYDOWN (kstate, DIK_LSHIFT) ? 0 : 1);
+			int id = (KEYDOWN (kstate, OAPI_KEY_LSHIFT) ? 0 : 1);
 			g_pane->MFDConsumeKeyBuffered (id, key);
 
 		} else if (KEYMOD_ALT (kstate)) {    // ALT-Key combinations
@@ -2396,80 +2432,12 @@ void Orbiter::KbdInputBuffered_OnRunning (char *kstate, DIDEVICEOBJECTDATA *dod,
 }
 
 //-----------------------------------------------------------------------------
-// Name: UserJoyInput_System ()
-// Desc: General user joystick input (also functional when paused)
-//-----------------------------------------------------------------------------
-void Orbiter::UserJoyInput_System (DIJOYSTATE2 *js)
-{
-	if (LOWORD (js->rgdwPOV[0]) != 0xFFFF) {
-		DWORD dir = js->rgdwPOV[0];
-		if (g_camera->IsExternal()) {  // use the joystick's coolie hat to rotate external camera
-			if (js->rgbButtons[2]) { // shift instrument panel
-				if      (dir <  5000 || dir > 31000) g_camera->Rotate (0,  td.SysDT);
-				else if (dir > 13000 && dir < 23000) g_camera->Rotate (0, -td.SysDT);
-				if      (dir >  4000 && dir < 14000) g_camera->Rotate (-td.SysDT, 0);
-				else if (dir > 22000 && dir < 32000) g_camera->Rotate ( td.SysDT, 0);
-			} else {
-				if      (dir <  5000 || dir > 31000) g_camera->AddTheta (-td.SysDT);
-				else if (dir > 13000 && dir < 23000) g_camera->AddTheta ( td.SysDT);
-				if      (dir >  4000 && dir < 14000) g_camera->AddPhi   ( td.SysDT);
-				else if (dir > 22000 && dir < 32000) g_camera->AddPhi   (-td.SysDT);
-			}
-		} else { // internal view
-			if (js->rgbButtons[2]) { // shift instrument panel
-				if      (dir <  5000 || dir > 31000) g_pane->ShiftPanel (0.0,  td.SysDT*pConfig->CfgLogicPrm.PanelScrollSpeed);
-				else if (dir > 13000 && dir < 23000) g_pane->ShiftPanel (0.0, -td.SysDT*pConfig->CfgLogicPrm.PanelScrollSpeed);
-				if      (dir >  4000 && dir < 14000) g_pane->ShiftPanel (-td.SysDT*pConfig->CfgLogicPrm.PanelScrollSpeed, 0.0);
-				else if (dir > 22000 && dir < 32000) g_pane->ShiftPanel ( td.SysDT*pConfig->CfgLogicPrm.PanelScrollSpeed, 0.0);
-			} else {                 // rotate camera
-				if      (dir <  5000 || dir > 31000) g_camera->Rotate (0,  td.SysDT, true);
-				else if (dir > 13000 && dir < 23000) g_camera->Rotate (0, -td.SysDT, true);
-				if      (dir >  4000 && dir < 14000) g_camera->Rotate (-td.SysDT, 0, true);
-				else if (dir > 22000 && dir < 32000) g_camera->Rotate ( td.SysDT, 0, true);
-			}
-		}
-	}
-}
-
-//-----------------------------------------------------------------------------
-// Name: UserJoyInput_OnRunning ()
+// Name: UserJoyInput ()
 // Desc: User joystick input query for running simulation (ship controls etc.)
 //-----------------------------------------------------------------------------
-void Orbiter::UserJoyInput_OnRunning (DIJOYSTATE2 *js)
+void Orbiter::UserJoyInput ()
 {
-	if (bEnableAtt) {
-		if (js->lX) {
-			if (js->rgbButtons[2]) { // emulate rudder control
-				if (js->lX > 0) ctrlJoystick[THGROUP_ATT_YAWRIGHT] =   js->lX;
-				else            ctrlJoystick[THGROUP_ATT_YAWLEFT]  =  -js->lX;
-			} else {                 // rotation (bank)
-				if (js->lX > 0) ctrlJoystick[THGROUP_ATT_BANKRIGHT] =  js->lX;
-				else            ctrlJoystick[THGROUP_ATT_BANKLEFT]  = -js->lX;
-			}
-		}
-		if (js->lY) {                // rotation (pitch) or translation (vertical)
-			if (js->lY > 0) ctrlJoystick[THGROUP_ATT_PITCHUP]   = ctrlJoystick[THGROUP_ATT_UP]    =  js->lY;
-			else            ctrlJoystick[THGROUP_ATT_PITCHDOWN] = ctrlJoystick[THGROUP_ATT_DOWN]  = -js->lY;
-		}
-		if (js->lRz) {               // rotation (yaw) or translation (transversal)
-			if (js->lRz > 0) ctrlJoystick[THGROUP_ATT_YAWRIGHT] = ctrlJoystick[THGROUP_ATT_RIGHT] =  js->lRz;
-			else             ctrlJoystick[THGROUP_ATT_YAWLEFT]  = ctrlJoystick[THGROUP_ATT_LEFT]  = -js->lRz;
-		}
-	}
-
-	if (pDI->joyprop.bThrottle) { // main thrusters via throttle control
-		long lZ4 = *(long*)(((BYTE*)js)+pDI->joyprop.ThrottleOfs) >> 3;
-		if (lZ4 != plZ4) {
-			if (ignorefirst) {
-				if (abs(lZ4-plZ4) > 10) ignorefirst = false;
-				else return;
-			}
-			double th = -0.008 * (plZ4 = lZ4);
-			if (th > 1.0) th = 1.0;
-			g_focusobj->SetThrusterGroupLevel (THGROUP_MAIN, th);
-			g_focusobj->SetThrusterGroupLevel (THGROUP_RETRO, 0.0);
-		}
-	}
+	InputController::GetJoystickCtrl(ctrlJoystick, airfoils);
 }
 
 bool Orbiter::MouseEvent (UINT event, DWORD state, DWORD x, DWORD y)
@@ -2546,14 +2514,33 @@ LRESULT Orbiter::MsgProc (HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	// *** User Keyboard Input ***
 	case WM_CHAR:
-	case WM_KEYDOWN: {
+	{
 		ImGuiIO& io = ImGui::GetIO();
 		bool imguiWantsKbd = io.WantCaptureKeyboard &&
 			(pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse);
 		if (imguiWantsKbd) {
 			return 0;
-		}
 		} break;
+	}
+	case WM_KEYUP:
+	case WM_SYSKEYUP:
+		HandleKeyUp(wParam, lParam);
+		break;
+
+	case WM_KEYDOWN:
+	case WM_SYSKEYDOWN: {
+		ImGuiIO& io = ImGui::GetIO();
+		if (io.WantCaptureKeyboard && (pConfig->CfgUIPrm.MouseFocusMode == 0 || io.WantCaptureMouse))
+			return 0;
+		HandleKeyDown(wParam, lParam);
+		if (uMsg == WM_SYSKEYDOWN && wParam != VK_F4) return 0;  // disable menu mode
+	} break;
+
+	case WM_KILLFOCUS:
+		memset(simkstate, 0, sizeof(simkstate));
+		memset(keystate, 0, sizeof(keystate));
+		keyEvents.clear();
+		break;
 
 	// Mouse event handler
 	case WM_LBUTTONDOWN:

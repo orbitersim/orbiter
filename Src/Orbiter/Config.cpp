@@ -194,14 +194,6 @@ CFG_DEVPRM CfgDevPrm_default = {
 	600			// WinH (render window height - will be overridden with screen height
 };
 
-CFG_JOYSTICKPRM CfgJoystickPrm_default = {
-	0,			// Joy_idx (joystick device index, 0=disabled)
-	2500,		// Deadzone (neutralise joystick axes within 20% of central position)
-	1,			// ThrottleAxis (z-axis by default)
-	9500,		// ThrottleSaturation (saturate throttle at the last 5% each end)
-	true		// bThrottleIgnore (ignore throttle setting on simulation start)
-};
-
 CFG_UIPRM CfgUIPrm_default = {
 	1,			// MouseFocusMode (click required for child windows)
 	2,          // MenuMode (auto-hide menu bar)
@@ -558,17 +550,6 @@ bool Config::Read(std::istream &is)
 	if (GetInt (is, "WindowWidth", i))  CfgDevPrm.WinW = (DWORD)i;
 	if (GetInt (is, "WindowHeight", i)) CfgDevPrm.WinH = (DWORD)i;
 
-	// Joystick information
-	if (GetInt (is, "JoystickIndex", i))
-		CfgJoystickPrm.Joy_idx = (DWORD)i;
-	if (GetInt (is, "JoystickThrottleAxis", i))
-		CfgJoystickPrm.ThrottleAxis = max (0, min (3, i));
-	if (GetInt (is, "JoystickThrottleSaturation", i))
-		CfgJoystickPrm.ThrottleSaturation = max (0, min (10000, i));
-	if (GetInt (is, "JoystickDeadzone", i))
-		CfgJoystickPrm.Deadzone = max (0, min (10000, i));
-	GetBool (is, "IgnoreThrottleOnStart", CfgJoystickPrm.bThrottleIgnore);
-
 	// planet render parameters
 	if (GetInt (is, "PlanetPreloadMode", i))
 		CfgPRenderPrm.PreloadMode = max (0, min (1, i));
@@ -859,7 +840,6 @@ void Config::SetDefaults ()
 	CfgDebugPrm = CfgDebugPrm_default;		     // debugging parameters
 	CfgRecPlayPrm = CfgRecPlayPrm_default;       // recording/playback parameters
 	CfgDevPrm = CfgDevPrm_default;               // video device parameters
-	CfgJoystickPrm = CfgJoystickPrm_default;     // joystick parameters
 	CfgUIPrm = CfgUIPrm_default;                 // user interface parameters
 	CfgDemoPrm = CfgDemoPrm_default;             // demo parameters
 	CfgFontPrm = CfgFontPrm_default;             // ingame font characteristics
@@ -1264,20 +1244,6 @@ bool Config::Write(std::ostream &os) const
 			os << "WindowWidth = " << CfgDevPrm.WinW << '\n';
 		if (CfgDevPrm.WinH != CfgDevPrm_default.WinH || bEchoAll)
 			os << "WindowHeight = " << CfgDevPrm.WinH << '\n';
-	}
-
-	if (memcmp (&CfgJoystickPrm, &CfgJoystickPrm_default, sizeof(CFG_JOYSTICKPRM)) || bEchoAll) {
-		os << "\n; === Joystick parameters ===\n";
-		if (CfgJoystickPrm.Joy_idx != CfgJoystickPrm_default.Joy_idx || bEchoAll)
-			os << "JoystickIndex = " << CfgJoystickPrm.Joy_idx << '\n';
-		if (CfgJoystickPrm.ThrottleAxis != CfgJoystickPrm_default.ThrottleAxis || bEchoAll)
-			os << "JoystickThrottleAxis = " << CfgJoystickPrm.ThrottleAxis << '\n';
-		if (CfgJoystickPrm.ThrottleSaturation != CfgJoystickPrm_default.ThrottleSaturation || bEchoAll)
-			os << "JoystickThrottleSaturation = " << CfgJoystickPrm.ThrottleSaturation << '\n';
-		if (CfgJoystickPrm.Deadzone != CfgJoystickPrm_default.Deadzone || bEchoAll)
-			os << "JoystickDeadzone = " << CfgJoystickPrm.Deadzone << '\n';
-		if (CfgJoystickPrm.bThrottleIgnore != CfgJoystickPrm_default.bThrottleIgnore || bEchoAll)
-			os << "IgnoreThrottleOnStart = " << BoolStr (CfgJoystickPrm.bThrottleIgnore) << '\n';
 	}
 
 	if (memcmp (&CfgUIPrm, &CfgUIPrm_default, sizeof(CFG_UIPRM)) || bEchoAll) {

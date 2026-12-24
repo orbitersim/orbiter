@@ -19,9 +19,45 @@
 using std::min;
 using std::max;
 
+static ACTIONGROUP_HANDLE actiongroup = NULL;
+
+#define ACTION_HATCH   1
+#define ACTION_ARRAY   2
+#define ACTION_ANTENNA 3
+
+void cbHstAction(Action *action, void *pdata)
+{
+    HST *self = (HST *)pdata;
+    switch(action->id) {
+        case ACTION_HATCH: self->RevertHatch(); break;
+        case ACTION_ARRAY: self->RevertArray(); break;
+        case ACTION_ANTENNA: self->RevertAntenna(); break;
+    }
+}
+
+DLLCLBK void InitModule (HINSTANCE hModule)
+{
+    ActionDesc desc[] = {
+        { "Toggle hatch",   ACTION_HATCH,   ACTION_INPUTTYPE_BUTTON, ACTION_EVENTTYPE_BUTTON_PRESSED },
+        { "Toggle array",   ACTION_ARRAY,   ACTION_INPUTTYPE_BUTTON, ACTION_EVENTTYPE_BUTTON_PRESSED },
+        { "Toggle antenna", ACTION_ANTENNA, ACTION_INPUTTYPE_BUTTON, ACTION_EVENTTYPE_BUTTON_PRESSED },
+        { NULL, 0, 0, 0}
+    };
+    actiongroup = oapiRegisterActionGroup("HSTCtrl", "HST controls", desc);
+}
+
+// --------------------------------------------------------------
+// Module cleanup
+// --------------------------------------------------------------
+DLLCLBK void ExitModule (HINSTANCE hModule)
+{
+    oapiUnregisterActionGroup(actiongroup);
+}
+
 // ==============================================================
 // HST class implementation
 // ==============================================================
+
 
 // --------------------------------------------------------------
 // Constructor
@@ -36,6 +72,13 @@ HST::HST (OBJHANDLE hObj, int fmodel)
 	array_proc = 1.0;
 	array_status = DOOR_OPEN;
 	DefineAnimations ();
+
+    SubscribeActionGroup(actiongroup, cbHstAction, this);
+}
+
+HST::~HST()
+{
+    UnsubscribeActionGroup(actiongroup);
 }
 
 // --------------------------------------------------------------
