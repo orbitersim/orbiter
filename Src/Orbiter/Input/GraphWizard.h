@@ -329,7 +329,7 @@ public:
     bool DrawWizard(ControllerGraph *graph); // returns true on apply
     void DrawModifierList();
     void DrawCustomModes();
-    void DrawVesselClassSelector(ControllerGraph *graph);
+    void DrawVesselClassSelector(const char *str_id, ControllerGraph *graph);
     void DrawActionMappings(ControllerGraph *graph);
     void DrawKeyBindings(ControllerGraph *graph);
     void DrawWizardActions(ControllerGraph *graph);

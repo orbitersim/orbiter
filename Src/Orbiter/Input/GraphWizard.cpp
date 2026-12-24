@@ -1261,8 +1261,9 @@ static void ModeConditionCombo(ControllerGraph *graph, WizardConfig::BindingCond
     }
 }
 
-void GraphWizard::DrawVesselClassSelector(ControllerGraph *graph)
+void GraphWizard::DrawVesselClassSelector(const char *str_id, ControllerGraph *graph)
 {
+    ImGui::PushID(str_id);
     // Updates the known vessel classes in case a new vessel was instanciated
     // Vessels from the scenario
     if(g_psys) {
@@ -1291,6 +1292,7 @@ void GraphWizard::DrawVesselClassSelector(ControllerGraph *graph)
         }
         ImGui::EndCombo();
     }
+    ImGui::PopID();
 }
 
 void GraphWizard::DrawActionMappings(ControllerGraph *graph)
@@ -1298,6 +1300,8 @@ void GraphWizard::DrawActionMappings(ControllerGraph *graph)
     ImGuiTableFlags tflags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersOuter | ImGuiTableFlags_BordersV;
 
     if(ImGui::CollapsingHeader("Actions mapping", ImGuiTreeNodeFlags_DefaultOpen)) {
+        DrawVesselClassSelector("##action", graph);
+
         if(ImGui::BeginTable("ActionsTable", 9, tflags)) {
             ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
             ImGui::TableSetupColumn("Mode", ImGuiTableColumnFlags_WidthStretch);
@@ -1467,6 +1471,8 @@ void GraphWizard::DrawKeyBindings(ControllerGraph *graph)
     };
 
     if(ImGui::CollapsingHeader("Key bindings", ImGuiTreeNodeFlags_DefaultOpen)) {
+        DrawVesselClassSelector("##keybind", graph);
+
         if(ImGui::BeginTable("KeyBindsTable", 7, tflags)) {
 
             ImGui::TableSetupColumn("Modifier", ImGuiTableColumnFlags_WidthFixed, 110.0f);
@@ -1702,10 +1708,6 @@ void GraphWizard::DrawWizardActions(ControllerGraph *graph)
     ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(0.0f, 0.0f));
 
     DrawCustomModes();
-
-    DrawVesselClassSelector(graph);
-
-
     DrawActionMappings(graph);
     DrawKeyBindings(graph);
 
