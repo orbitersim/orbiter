@@ -1729,11 +1729,13 @@ private:
 	char *onlinehelp;  // string for online help support (or NULL if none)
 
 	struct MeshList {
-		Str64 meshname;    // mesh file names for the visual
-		MESHHANDLE hMesh;  // pointer to preloaded mesh, if present
-		VECTOR3 meshofs;   // mesh offset in vessel coords
-		DWORD_PTR crc;         // mesh id
-		WORD vismode;      // visibility mode: 1=external only, 2=internal only, 3=both
+		Str64 meshname;       // mesh file names for the visual
+		MESHHANDLE hMesh;     // pointer to preloaded mesh, if present
+		MESHHANDLE hColMesh = 0;     // cached mesh handle resolved from meshname for collisions
+		bool colMeshResolved = false;// true once hColMesh lookup has been attempted
+		VECTOR3 meshofs;      // mesh offset in vessel coords
+		DWORD_PTR crc;        // mesh id
+		WORD vismode;         // visibility mode: 1=external only, 2=internal only, 3=both
 	} **meshlist;
 	UINT nmesh;        // number of meshes
 	DWORD_PTR mesh_crc;    // visual state checksum
@@ -1811,6 +1813,7 @@ protected:
 	bool MatchesLastOverlapPose() const;
 	void MarkCollisionOverlapDirty();
 	static void FlushPendingCollisionOverlapStates();
+	MESHHANDLE GetColliderMesh(UINT idx) const; // resolve preloaded or name-loaded mesh handle for collisions
 	void RebuildHullCache();            // (re)build m_hullCacheStatic from meshlist
 	void RebuildConvexHullVisual();     // rebuild m_convexHullAllIdx and per-slice spans from m_hullCache
 	void ApplyAnimationToHullCache();   // animate m_hullCacheStatic to m_hullCache
