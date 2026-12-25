@@ -3352,6 +3352,8 @@ UINT Vessel::InsertMesh (const char *mname, UINT idx, const VECTOR3 *ofs)
 	else     memset (&meshlist[idx]->meshofs, 0, sizeof(VECTOR3));
 
 	meshlist[idx]->hMesh = 0; // no preloaded mesh
+	meshlist[idx]->hColMesh = 0;
+	meshlist[idx]->colMeshResolved = false;
 	meshlist[idx]->vismode = MESHVIS_EXTERNAL; // external view only by default
 	meshlist[idx]->crc = 0;
 	for (i = 0; i < strlen(mname); i++)
@@ -3381,6 +3383,8 @@ UINT Vessel::InsertMesh (MESHHANDLE hMesh, UINT idx, const VECTOR3 *ofs)
 	else     memset (&meshlist[idx]->meshofs, 0, sizeof(VECTOR3));
 
 	meshlist[idx]->hMesh = hMesh; // pointer to preloaded mesh
+	meshlist[idx]->hColMesh = 0;
+	meshlist[idx]->colMeshResolved = false;
 	meshlist[idx]->vismode = MESHVIS_EXTERNAL; // external view only by default
 	meshlist[idx]->crc = (DWORD_PTR)hMesh;
 	mesh_crc += meshlist[idx]->crc; // encode mesh pointer
@@ -3501,7 +3505,7 @@ int Vessel::MeshModified (MESHHANDLE hMesh, UINT grp, DWORD modflag)
 
 	bool affectsExternal = (hMesh == 0);
 	for (UINT i = 0; !affectsExternal && i < nmesh; i++) {
-		if (meshlist[i] && meshlist[i]->hMesh == hMesh && (meshlist[i]->vismode & MESHVIS_EXTERNAL))
+		if (meshlist[i] && (meshlist[i]->hMesh == hMesh || meshlist[i]->hColMesh == hMesh) && (meshlist[i]->vismode & MESHVIS_EXTERNAL))
 			affectsExternal = true;
 	}
 	if (affectsExternal)
@@ -4817,11 +4821,23 @@ void Vessel::UpdateDockClearZones() {
 	m_dockClearZonesValid = true;
 }
 
+MESHHANDLE Vessel::GetColliderMesh(UINT idx) const {
+	if (idx >= nmesh || !meshlist[idx]) return NULL;
+	MeshList *ml = meshlist[idx];
+	if (ml->hMesh) return ml->hMesh;
+	if (!ml->colMeshResolved) {
+		ml->colMeshResolved = true;
+		if (ml->meshname[0] && g_pOrbiter)
+			ml->hColMesh = (MESHHANDLE)g_pOrbiter->meshmanager.LoadMesh(ml->meshname);
+	}
+	return ml->hColMesh;
+}
+
 bool Vessel::AnimationCompAffectsCollider(const ANIMATIONCOMP *comp) const {
 	if (!comp) return false;
 	if (comp->trans && comp->trans->mesh != (UINT)-1 && comp->trans->mesh < nmesh) {
 		const MeshList *ml = meshlist[comp->trans->mesh];
-		if (ml && ml->hMesh && (ml->vismode & MESHVIS_EXTERNAL))
+		if (ml && (ml->vismode & MESHVIS_EXTERNAL) && GetColliderMesh(comp->trans->mesh))
 			return true;
 	}
 	for (UINT i = 0; i < comp->nchildren; i++) {
@@ -5001,7 +5017,7 @@ void Vessel::RebuildHullCache() {
   for (UINT mi = 0; mi < nmesh; mi++) {
     if (!meshlist[mi] || !(meshlist[mi]->vismode & MESHVIS_EXTERNAL))
       continue;
-    MESHHANDLE hMesh = meshlist[mi]->hMesh;
+    MESHHANDLE hMesh = GetColliderMesh(mi);
     if (!hMesh)
       continue;
 
@@ -6338,8 +6354,9 @@ bool Vessel::CheckVesselOverlap(Vessel *v, double margin) {
 		CollisionCore::Simplex simplex;
 		simplex.reserve(4);
 		for (DWORD mi = 0; mi < conc->nmesh; mi++) {
-			if (!conc->meshlist[mi] || !conc->meshlist[mi]->hMesh || !(conc->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
-			Mesh *m = (Mesh*)conc->meshlist[mi]->hMesh;
+			if (!conc->meshlist[mi] || !(conc->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
+			Mesh *m = (Mesh*)conc->GetColliderMesh(mi);
+			if (!m) continue;
 			Vector meshOfsP = mul(M_conc2p, Vector(conc->meshlist[mi]->meshofs.x, conc->meshlist[mi]->meshofs.y, conc->meshlist[mi]->meshofs.z));
 
 			for (DWORD g = 0; g < m->nGroup(); g++) {
@@ -6392,8 +6409,9 @@ bool Vessel::CheckVesselOverlap(Vessel *v, double margin) {
 		Vector vRel_AvsB = svA->vel - svB->vel;
 
 		for (DWORD mi = 0; mi < v->nmesh; mi++) {
-			if (!v->meshlist[mi] || !v->meshlist[mi]->hMesh || !(v->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
-			Mesh *m = (Mesh*)v->meshlist[mi]->hMesh;
+			if (!v->meshlist[mi] || !(v->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
+			Mesh *m = (Mesh*)v->GetColliderMesh(mi);
+			if (!m) continue;
 			Vector meshOfsP = mul(M_B2p, Vector(v->meshlist[mi]->meshofs.x, v->meshlist[mi]->meshofs.y, v->meshlist[mi]->meshofs.z));
 			VECTOR3 mPosP = { (float)(posB_P.x + meshOfsP.x), (float)(posB_P.y + meshOfsP.y), (float)(posB_P.z + meshOfsP.z) };
 
@@ -6409,8 +6427,9 @@ bool Vessel::CheckVesselOverlap(Vessel *v, double margin) {
 		Vector vRel_BvsA = svB->vel - svA->vel;
 
 		for (DWORD mi = 0; mi < nmesh; mi++) {
-			if (!meshlist[mi] || !meshlist[mi]->hMesh || !(meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
-			Mesh *m = (Mesh*)meshlist[mi]->hMesh;
+			if (!meshlist[mi] || !(meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
+			Mesh *m = (Mesh*)GetColliderMesh(mi);
+			if (!m) continue;
 			Vector meshOfsP = mul(M_A2p, Vector(meshlist[mi]->meshofs.x, meshlist[mi]->meshofs.y, meshlist[mi]->meshofs.z));
 			VECTOR3 mPosP = { (float)(posA_P.x + meshOfsP.x), (float)(posA_P.y + meshOfsP.y), (float)(posA_P.z + meshOfsP.z) };
 
@@ -6681,8 +6700,9 @@ void Vessel::ResolveCollisionWith(Vessel *v) {
 		CollisionCore::Simplex simplex;
 		simplex.reserve(4);
 		for (DWORD mi = 0; mi < conc->nmesh; mi++) {
-			if (!conc->meshlist[mi] || !conc->meshlist[mi]->hMesh || !(conc->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
-			Mesh *m = (Mesh*)conc->meshlist[mi]->hMesh;
+			if (!conc->meshlist[mi] || !(conc->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
+			Mesh *m = (Mesh*)conc->GetColliderMesh(mi);
+			if (!m) continue;
 			Vector meshOfsP = mul(M_conc2p, Vector(conc->meshlist[mi]->meshofs.x, conc->meshlist[mi]->meshofs.y, conc->meshlist[mi]->meshofs.z));
 
 			for (DWORD g = 0; g < m->nGroup(); g++) {
@@ -6794,8 +6814,9 @@ void Vessel::ResolveCollisionWith(Vessel *v) {
 		Vector vRel_AvsB = s1->vel - v->s1->vel;
 
 		for (DWORD mi = 0; mi < v->nmesh; mi++) {
-			if (!v->meshlist[mi] || !v->meshlist[mi]->hMesh || !(v->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
-			Mesh *m = (Mesh*)v->meshlist[mi]->hMesh;
+			if (!v->meshlist[mi] || !(v->meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
+			Mesh *m = (Mesh*)v->GetColliderMesh(mi);
+			if (!m) continue;
 			Vector meshOfsP = mul(M_B2p, Vector(v->meshlist[mi]->meshofs.x, v->meshlist[mi]->meshofs.y, v->meshlist[mi]->meshofs.z));
 			VECTOR3 mPosP = { (float)(posB_P.x + meshOfsP.x), (float)(posB_P.y + meshOfsP.y), (float)(posB_P.z + meshOfsP.z) };
 
@@ -6819,8 +6840,9 @@ void Vessel::ResolveCollisionWith(Vessel *v) {
 			Vector vRel_BvsA = v->s1->vel - s1->vel;
 
 			for (DWORD mi = 0; mi < nmesh; mi++) {
-				if (!meshlist[mi] || !meshlist[mi]->hMesh || !(meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
-				Mesh *m = (Mesh*)meshlist[mi]->hMesh;
+				if (!meshlist[mi] || !(meshlist[mi]->vismode & MESHVIS_EXTERNAL)) continue;
+				Mesh *m = (Mesh*)GetColliderMesh(mi);
+				if (!m) continue;
 				Vector meshOfsP = mul(M_A2p, Vector(meshlist[mi]->meshofs.x, meshlist[mi]->meshofs.y, meshlist[mi]->meshofs.z));
 				VECTOR3 mPosP = { (float)(posA_P.x + meshOfsP.x), (float)(posA_P.y + meshOfsP.y), (float)(posA_P.z + meshOfsP.z) };
 
