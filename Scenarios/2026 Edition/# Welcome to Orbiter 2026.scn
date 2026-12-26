@@ -1,11 +1,11 @@
 BEGIN_HYPERDESC
-<h1>Welcome to Orbiter 2024!</h1>
+<h1>Welcome to Orbiter 2026!</h1>
 END_HYPERDESC
 
 BEGIN_ENVIRONMENT
   System Sol
   Date MJD 52006.7547855787
-  Playback Welcome to Orbiter 2024
+  Playback Welcome to Orbiter 2026
 END_ENVIRONMENT
 
 BEGIN_FOCUS
