@@ -286,6 +286,8 @@ VOID DestroyWorld ()
 {
 	if (g_camera) { delete g_camera; g_camera = 0; }
 	if (g_psys)   { delete g_psys;   g_psys = 0; }
+	g_focusobj = 0;
+	g_pfocusobj = 0;
 }
 
 //=============================================================================
@@ -326,6 +328,7 @@ Orbiter::Orbiter ()
 	bRunning        = false;
 	bRequestRunning = false;
 	bSession        = false;
+	bSimStarted     = false;
 	bEnableLighting = TRUE;
 	bUseStencil     = false;
 	bKeepFocus      = false;
@@ -751,7 +754,7 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 
 		// Create keyboard device
 		if (!pDI->CreateKbdDevice ()) {
-			CloseSession ();
+			DestroyWindow (hRenderWnd);
 			return 0;
 		}
 
@@ -808,6 +811,12 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 	Vessel *vfocus = g_psys->GetVessel (pState->Focus());
 	if (!vfocus)
 		vfocus = g_psys->GetVessel ((DWORD)0); // in case no focus vessel was defined
+	if (!vfocus) {
+		LOGOUT_ERR ("No focus vessel defined in scenario %s", scenario);
+		if (hRenderWnd) DestroyWindow (hRenderWnd);
+		else CloseSession ();
+		return 0;
+	}
 	SetFocusObject (vfocus, false);
 
 	LOGOUT("Finished initialising status");
@@ -867,6 +876,7 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 		it->pModule->clbkSimulationStart(rendermode);
 		CHECKCWD(cwd, it->sName.c_str());
 	}
+	bSimStarted = true;
 
 	if (g_pane) {
 		g_pane->InitState (ScnPath (scenario));
@@ -915,6 +925,8 @@ void Orbiter::CloseSession ()
 	DWORD i;
 
 	bSession = false;
+	bActive = false;
+	bVisible = false;
 
 	if      (bRecord)   ToggleRecorder();
 	else if (bPlayback) EndPlayback();
@@ -940,7 +952,7 @@ void Orbiter::CloseSession ()
 			gclient->clbkCloseSession (false);
 			Base::DestroyStaticDeviceObjects ();
 		}
-		if (snote_playback) delete snote_playback;
+		if (snote_playback) { delete snote_playback; snote_playback = NULL; }
 		if (nsnote) {
 			for (DWORD i = 0; i < nsnote; i++) delete snote[i];
 			delete []snote;
@@ -958,8 +970,11 @@ void Orbiter::CloseSession ()
 		if (gclient)
 			gclient->clbkDestroyRenderWindow (false); // destroy graphics objects
 
-		for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
-			it->pModule->clbkSimulationEnd();
+		if (bSimStarted) {
+			for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
+				it->pModule->clbkSimulationEnd();
+			bSimStarted = false;
+		}
 
 		hRenderWnd = NULL;
 		pDI->DestroyDevices();
@@ -973,8 +988,11 @@ void Orbiter::CloseSession ()
 			gclient->clbkDestroyRenderWindow (true);
 		}
 
-		for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
-			it->pModule->clbkSimulationEnd();
+		if (bSimStarted) {
+			for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
+				it->pModule->clbkSimulationEnd();
+			bSimStarted = false;
+		}
 
 		hRenderWnd = NULL;
 		pDI->DestroyDevices();
@@ -1476,7 +1494,11 @@ VOID Orbiter::IncFOV (double dfov)
 //-----------------------------------------------------------------------------
 bool Orbiter::SaveScenario (const char *fname, const char *desc, int desc_type)
 {
-	pState->Update ();
+	if (!pState || !g_focusobj || !g_camera || !g_camera->Target() || !g_psys)
+		return false;
+
+	if (!pState->Update ())
+		return false;
 
 	ofstream ofs (ScnPath (fname));
 	if (ofs) {
