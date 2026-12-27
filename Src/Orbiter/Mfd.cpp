@@ -185,12 +185,22 @@ void Instrument::GlobalExit (oapi::GraphicsClient *gc)
 {
 	int i, j;
 
-	for (i = 0; i < MAXPEN; i++)
-		DeleteObject (hdefpen[i]);
+	for (i = 0; i < MAXPEN; i++) {
+		if (hdefpen[i]) {
+			DeleteObject (hdefpen[i]);
+			hdefpen[i] = NULL;
+		}
+	}
 	for (i = 0; i < MAXDEFCOL; i++) {
 		for (j = 0; j < 2; j++) {
-			if (gc && draw[i][j].solidpen) gc->clbkReleasePen (draw[i][j].solidpen);
-			if (gc && draw[i][j].dashpen)  gc->clbkReleasePen (draw[i][j].dashpen);
+			if (gc && draw[i][j].solidpen) {
+				gc->clbkReleasePen (draw[i][j].solidpen);
+				draw[i][j].solidpen = NULL;
+			}
+			if (gc && draw[i][j].dashpen) {
+				gc->clbkReleasePen (draw[i][j].dashpen);
+				draw[i][j].dashpen = NULL;
+			}
 		}
 	}
 }

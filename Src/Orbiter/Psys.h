@@ -63,7 +63,7 @@ public:
 
 	inline size_t nVessel() const { return vessels.size(); }
 	Vessel *GetVessel (const char *name, bool ignorecase = false) const;
-	inline Vessel *GetVessel (DWORD i) const { return vessels[i]; }
+	inline Vessel *GetVessel (DWORD i) const { return (i < vessels.size() ? vessels[i] : 0); }
 	inline std::vector<Vessel *> &GetVessels() { return vessels; }
 	// Return pointer to vessel by name or index, or 0 if not present
 

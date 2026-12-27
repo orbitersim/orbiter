@@ -11,7 +11,9 @@
 #include <direct.h>
 #include <stdio.h>
 #include <time.h>
+#include <iostream>
 #include <fstream>
+#include <sstream>
 #include <process.h> 
 #include "cmdline.h"
 #include "D3d7util.h"
@@ -69,7 +71,7 @@ const int MAX_TEXTURE_BUFSIZE = 8000000;
 
 const TCHAR* g_strAppTitle = "OpenOrbiter";
 
-const TCHAR* MasterConfigFile = "Orbiter.cfg";
+const std::string DefaultMasterConfigFile = "Orbiter.cfg";
 
 const TCHAR* CurrentScenario = "(Current state)";
 char ScenarioName[256] = "\0";
@@ -285,6 +287,8 @@ VOID DestroyWorld ()
 {
 	if (g_camera) { delete g_camera; g_camera = 0; }
 	if (g_psys)   { delete g_psys;   g_psys = 0; }
+	g_focusobj = 0;
+	g_pfocusobj = 0;
 }
 
 //=============================================================================
@@ -305,6 +309,7 @@ Orbiter::Orbiter ()
 	// Initialise timer
 	timeBeginPeriod(1);
 
+	m_sMasterConfigFile = DefaultMasterConfigFile;
 	pDI             = new DInput(this); TRACENEW
 	pConfig         = new Config; TRACENEW
 	pState          = NULL;
@@ -324,6 +329,7 @@ Orbiter::Orbiter ()
 	bRunning        = false;
 	bRequestRunning = false;
 	bSession        = false;
+	bSimStarted     = false;
 	bEnableLighting = TRUE;
 	bUseStencil     = false;
 	bKeepFocus      = false;
@@ -340,7 +346,6 @@ Orbiter::Orbiter ()
 	D3DMathSetup();
 	script          = NULL;
 	memstat = nullptr;
-
 	simheapsize     = 0;
 
 	for (int i = 0; i < 15; i++)
@@ -394,7 +399,17 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 
 	// parameter manager - parses from master config file
 	hInst = hInstance;
-	pConfig->Load(MasterConfigFile);
+	if (!pConfig->CfgCmdlinePrm.bCfgFromCinOnly)
+		if (!pConfig->Read(m_sMasterConfigFile)) {
+			LOGOUT_WARN("Configuration file %s not found. Reverting to default settings.",
+				m_sMasterConfigFile.c_str());
+		}
+	if (pConfig->CfgCmdlinePrm.bCfgFromCinOnly || pConfig->CfgCmdlinePrm.bCfgFromCinAdd) {
+		std::stringstream memStream;
+		memStream << std::cin.rdbuf();
+		if (memStream.good())
+			pConfig->Read(memStream);
+	}
 	strcpy (cfgpath, pConfig->CfgDirPrm.ConfigDir);   cfglen = strlen (cfgpath);
 
 	if (FAILED (hr = pDI->Create (hInstance))) return hr;
@@ -469,8 +484,20 @@ HRESULT Orbiter::Create (HINSTANCE hInstance)
 //-----------------------------------------------------------------------------
 void Orbiter::SaveConfig ()
 {
-	pConfig->Write (); // save current settings
-	m_pLaunchpad->WriteExtraParams ();
+	if (pConfig->CfgCmdlinePrm.bCfgToCoutOnly) {
+		pConfig->Write(std::cout);
+	}
+	else if (!pConfig->CfgCmdlinePrm.bCfgReadOnly) {
+		if (!pConfig->Write(m_sMasterConfigFile)) {
+			LOGOUT_WARN("Could not write to configuration file %s. Configuration changes will be lost.",
+				m_sMasterConfigFile.c_str());
+		}
+	}
+
+	// Plugin modules that write config parameters defined in the Launchpad
+	// Extra tab aren't affected by the cout redirection. They still write their
+	// stuff using their default method.
+	m_pLaunchpad->WriteExtraParams();
 }
 
 //-----------------------------------------------------------------------------
@@ -683,8 +710,8 @@ VOID Orbiter::Launch (const char *scenario)
 
 	HCURSOR hCursor = SetCursor (LoadCursor (NULL, IDC_WAIT));
 	bool have_state = false;
-	pConfig->Write (); // save current settings
-	m_pLaunchpad->WriteExtraParams ();
+	if (!pConfig->CfgCmdlinePrm.bCfgToCoutOnly) // we don't want to write to stdout for each launch
+		SaveConfig(); // This should be redundant here, but just in case of a subsequent crash, save parameters on launch.
 
 	if (!have_state && !pState->Read (ScnPath (scenario))) {
 		LOGOUT_ERR ("Scenario not found: %s", scenario);
@@ -728,7 +755,7 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 
 		// Create keyboard device
 		if (!pDI->CreateKbdDevice ()) {
-			CloseSession ();
+			DestroyWindow (hRenderWnd);
 			return 0;
 		}
 
@@ -785,6 +812,12 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 	Vessel *vfocus = g_psys->GetVessel (pState->Focus());
 	if (!vfocus)
 		vfocus = g_psys->GetVessel ((DWORD)0); // in case no focus vessel was defined
+	if (!vfocus) {
+		LOGOUT_ERR ("No focus vessel defined in scenario %s", scenario);
+		if (hRenderWnd) DestroyWindow (hRenderWnd);
+		else CloseSession ();
+		return 0;
+	}
 	SetFocusObject (vfocus, false);
 
 	LOGOUT("Finished initialising status");
@@ -844,13 +877,14 @@ HWND Orbiter::CreateRenderWindow (Config *pCfg, const char *scenario)
 		it->pModule->clbkSimulationStart(rendermode);
 		CHECKCWD(cwd, it->sName.c_str());
 	}
+	bSimStarted = true;
 
 	if (g_pane) {
 		g_pane->InitState (ScnPath (scenario));
 		LOGOUT ("Finished initialising panels");
 	}
 
-	if (pCfg->CfgLogicPrm.bStartPaused) {
+	if (pCfg->CfgCmdlinePrm.bStartPaused || (!pCfg->CfgCmdlinePrm.bStartUnpaused && pCfg->CfgLogicPrm.bStartPaused)) {
 		BeginTimeStep (true);
 		UpdateWorld(); // otherwise it doesn't get initialised during pause
 		EndTimeStep (true);
@@ -892,6 +926,8 @@ void Orbiter::CloseSession ()
 	DWORD i;
 
 	bSession = false;
+	bActive = false;
+	bVisible = false;
 
 	if      (bRecord)   ToggleRecorder();
 	else if (bPlayback) EndPlayback();
@@ -917,7 +953,7 @@ void Orbiter::CloseSession ()
 			gclient->clbkCloseSession (false);
 			Base::DestroyStaticDeviceObjects ();
 		}
-		if (snote_playback) delete snote_playback;
+		if (snote_playback) { delete snote_playback; snote_playback = NULL; }
 		if (nsnote) {
 			for (DWORD i = 0; i < nsnote; i++) delete snote[i];
 			delete []snote;
@@ -935,8 +971,11 @@ void Orbiter::CloseSession ()
 		if (gclient)
 			gclient->clbkDestroyRenderWindow (false); // destroy graphics objects
 
-		for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
-			it->pModule->clbkSimulationEnd();
+		if (bSimStarted) {
+			for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
+				it->pModule->clbkSimulationEnd();
+			bSimStarted = false;
+		}
 
 		hRenderWnd = NULL;
 		pDI->DestroyDevices();
@@ -950,8 +989,11 @@ void Orbiter::CloseSession ()
 			gclient->clbkDestroyRenderWindow (true);
 		}
 
-		for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
-			it->pModule->clbkSimulationEnd();
+		if (bSimStarted) {
+			for (auto it = m_Plugin.begin(); it != m_Plugin.end(); it++)
+				it->pModule->clbkSimulationEnd();
+			bSimStarted = false;
+		}
 
 		hRenderWnd = NULL;
 		pDI->DestroyDevices();
@@ -1453,7 +1495,11 @@ VOID Orbiter::IncFOV (double dfov)
 //-----------------------------------------------------------------------------
 bool Orbiter::SaveScenario (const char *fname, const char *desc, int desc_type)
 {
-	pState->Update ();
+	if (!pState || !g_focusobj || !g_camera || !g_camera->Target() || !g_psys)
+		return false;
+
+	if (!pState->Update ())
+		return false;
 
 	ofstream ofs (ScnPath (fname));
 	if (ofs) {
@@ -1893,13 +1939,14 @@ bool Orbiter::UnregisterCustomCmd (int cmdId)
 
 int Orbiter::RegisterMenuCmd (const char *label, const char *imagepath, CustomFunc func, void *context)
 {
+	const int id = g_customcmdid++;
 	// share g_customcmdid for unique id
-	menuitems.emplace_back(label, imagepath, g_customcmdid++, func, context);
+	menuitems.emplace_back(label, imagepath, id, func, context);
 	if(g_pane) {
-		g_pane->MIBar()->RegisterMenuItem(label, imagepath, g_customcmdid, func, context);
+		g_pane->MIBar()->RegisterMenuItem(label, imagepath, id, func, context);
 	}
 
-	return g_customcmdid;
+	return id;
 }
 void Orbiter::UnregisterMenuCmd (int cmdId)
 {
@@ -2693,6 +2740,9 @@ bool Orbiter::DeactivateRoughType ()
 //-----------------------------------------------------------------------------
 bool Orbiter::AttachGraphicsClient (oapi::GraphicsClient *gc)
 {
+	if (pConfig->CfgCmdlinePrm.bDiableGraphics)
+		return false;
+
 	if (gclient) return false; // another client is already attached
 	register_module = gc;
 	gclient = gc;
