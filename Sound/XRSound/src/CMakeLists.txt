@@ -21,7 +21,7 @@ set_target_properties(XRSound_dll PROPERTIES
 )
 
 option(XRSOUND_DEBUG_GUI
-	"Include the XRSound Audio debug window in Debug builds (needs Orbiter's ImGui dialogs, so OFF for an XRSound that loads in earlier Orbiter 2024 versions)"
+	"Include the XRSound Audio debug window in Debug builds (needs Orbiter's ImGui dialogs, so OFF for an XRSound that loads in Orbiter 2024 or earlier versions)"
 	ON
 )
 # Debug builds only; the window never goes into a Release build.
