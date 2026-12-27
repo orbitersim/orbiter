@@ -267,7 +267,7 @@ endfunction()
 
 
 # Installation
-install(DIRECTORY Scenarios Textures Meshes Config GravityModels Kernels Script Flights BinAssets/
+install(DIRECTORY Scenarios Textures Meshes Config GravityModels Kernels Script Flights BinAssets/ Themes
 	DESTINATION ${ORBITER_INSTALL_ROOT_DIR}
 )
 

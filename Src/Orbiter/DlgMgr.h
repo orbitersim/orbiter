@@ -10,6 +10,7 @@
 #include "DialogWin.h"
 #include "Orbiter.h"
 #include <list>
+#include <optional>
 #include "imgui.h"
 #include "imgui_extras.h"
 class ImGuiDialog;
@@ -184,7 +185,9 @@ public:
 	void SetMainColor(COLORREF col);
 	void RegisterAnnotation(oapi::ScreenAnnotation *);
 	void UnregisterAnnotation(oapi::ScreenAnnotation *);
+	void LoadTheme(const char *theme) { newTheme = theme; }
 private:
+	std::optional<std::string> newTheme;
 	void InitImGui();
 	void ShutdownImGui();
 	ImFont *defaultFont;

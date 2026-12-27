@@ -227,7 +227,7 @@ struct CFG_JOYSTICKPRM {
 };
 
 struct CFG_UIPRM {              // user interface options
-	int    MouseFocusMode;	    // 0: focus requires click; 1: focus requires click for child windows only; 2: focus follow mouse
+	int    MouseFocusMode;      // 0: focus requires click; 1: focus requires click for child windows only; 2: focus follow mouse
 	int    MenuMode;            // 0=show, 1=hide, 2=auto-hide
 	int    MenuButtonSize;      // Size of buttons in the menubar (in pixels)
 	int    MenuButtonHoverSize; // Size of buttons in the menubar when hovered (in pixels)
@@ -235,13 +235,14 @@ struct CFG_UIPRM {              // user interface options
 	bool   bMenuLabelAlways;    // display menu labels when buttons are hidden
 	bool   bWarpAlways;         // always display time acceleration != 1
 	int    InfoMode;            // 0=show, 1=hide, 2=auto-hide
-	int    FPS;					// 0=hidden, 1=on the left, 2=on the right
+	int    FPS;                 // 0=hidden, 1=on the left, 2=on the right
 	int    MenuOpacity;         // menubar opacity (0-10)
 	int    InfoOpacity;         // infobar opacity (0-20)
 	int    MenuScrollspeed;     // menubar scroll speed (1-20)
 	int    SelVesselTab;        // tab to open in vessel selection dialog
- 	int    SelVesselRange;      // "nearby" range for vessel selection dialog
+	int    SelVesselRange;      // "nearby" range for vessel selection dialog
 	bool   bSelVesselFlat;      // flat assemblies for vessel selection dialog
+	std::string theme;          // ImGui theme
 };
 
 struct CFG_DEMOPRM {

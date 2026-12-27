@@ -6,9 +6,11 @@
 // ======================================================================
 
 #include "DlgOptions.h"
+#include "DlgMgr.h"
 #include "Orbiter.h"
 #include "OrbiterAPI.h"
 #include "Psys.h"
+#include "DlgTheme.h"
 
 extern Orbiter* g_pOrbiter;
 extern PlanetarySystem* g_psys;
@@ -158,6 +160,23 @@ void DlgOptions::DrawUI()
 	ImGui::RadioButton("Focus requires click", &g_pOrbiter->Cfg()->CfgUIPrm.MouseFocusMode, 0);
 	ImGui::RadioButton("Hybrid: Click required only for child windows", &g_pOrbiter->Cfg()->CfgUIPrm.MouseFocusMode, 1);
 	ImGui::RadioButton("Focus follows mouse", &g_pOrbiter->Cfg()->CfgUIPrm.MouseFocusMode, 2);
+
+	ImGui::SeparatorText("Color theme");
+	const auto &themes = GetThemeList();
+	const char *preview = GetCurrentTheme();
+	if (ImGui::BeginAnimatedCombo("##themes", preview)) {
+		for(const auto &theme: themes) {
+			const bool is_selected = (theme.name == preview);
+			if (ImGui::Selectable(theme.name.c_str(), is_selected)) {
+				g_pOrbiter->DlgMgr()->LoadTheme(theme.name.c_str());
+				g_pOrbiter->Cfg()->CfgUIPrm.theme = theme.name;
+			}
+
+			if (is_selected)
+				ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndAnimatedCombo();
+	}
 }
 void DlgOptions::DrawJoystick()
 {
