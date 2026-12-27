@@ -275,6 +275,7 @@ void Base::DestroyStaticDeviceObjects ()
 		generic_dtex = NULL;
 		delete []generic_ntex;
 		generic_ntex = NULL;
+		ngenerictex = 0;
 	}
 }
 

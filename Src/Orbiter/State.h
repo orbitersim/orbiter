@@ -26,7 +26,7 @@ public:
 	const char *Focus() const { return focus.c_str(); }
 	const char *ScnHelp() const { return (scnhelp.length() ? scnhelp.c_str() : 0); }
 	const char *PlaybackDir() const { return (playback.length() ? playback.c_str() : scenario.c_str()); }
-	void Update ();
+	bool Update ();
 
 	/// \brief Read state from scenario file
 	bool Read (const char *fname);
