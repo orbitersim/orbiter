@@ -19,8 +19,12 @@ jobs:
   build:
     name: Build
     uses: ./.github/workflows/reusable-build.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x64, x86]
     with:
-      architecture: x64
+      architecture: ${{ matrix.architecture }}
       upload: true
       docs: true
 
@@ -31,15 +35,28 @@ jobs:
     permissions:
       actions: read
       contents: write
+    strategy:
+      matrix:
+        architecture: [x64, x86]
     steps:
-    - uses: actions/download-artifact@v8
+    - name: Fetch repository tags
+      uses: actions/checkout@v7
       with:
-        name: Orbiter-x64
-        path: Orbiter-x64
+        fetch-depth: '0'
 
-    - run: |
+    - name: Get previous tag as baseline release version
+      id: tags
+      run: |
+        git fetch -a
+        echo "BASELINE=$(git tag --sort "-committerdate" | cut -d$'\n' -f2)" >> $GITHUB_OUTPUT
+
+    - uses: actions/download-artifact@v8
+
+    - name: Re-arrange artifacts
+      shell: cmd
+      run: |
         find .
-        mv Orbiter-x64/Orbiter.zip Orbiter-x64.zip
+        mv -v Orbiter-${{matrix.architecture}}\Orbiter.zip Orbiter-${{matrix.architecture}}.zip
 
     - name: Setup Rclone
       uses: AnimMouse/setup-rclone@v1
@@ -56,12 +73,6 @@ jobs:
           type = s3
         disable_base64: true
 
-    - name: Get previous tag as baseline release version
-      id: tags
-      run: |
-        git fetch -a
-        echo "BASELINE=$(git tag --sort "-committerdate" | cut -d$'\n' -f2)" >> $GITHUB_OUTPUT
-
     - uses: actions/cache@v4
       id: cache-baseline
       name: Cache Baseline
@@ -70,6 +81,7 @@ jobs:
         key: ${{ runner.os }}-baseline-orbiter${{ steps.tags.outputs.BASELINE }}
         save-always: true
 
+    # TODO: 2024 is the current expected baseline, which had no x64 release, this needs amending post-26 to pull the baseline of the appropriate architecture
     - name: Download baseline
       if: steps.cache-baseline.outputs.cache-hit != 'true'
       run: curl --silent -O https://cdn.openorbiter.space/orbiter-releases/Orbiter${{ steps.tags.outputs.BASELINE }}.zip
@@ -87,25 +99,34 @@ jobs:
         move baseline-temp\textures2 orbiter
 
     - name: Overlay build
-      run: unzip -o Orbiter-x64.zip -d orbiter
+      run: unzip -o Orbiter-${{matrix.architecture}}.zip -d orbiter
 
     - run: dir orbiter
 
     - name: Create package
       working-directory: orbiter
-      run: 7z a Orbiter-${{ github.ref_name }}.zip .
+      run: 7z a Orbiter-${{ github.ref_name }}-${{matrix.architecture}}.zip .
 
-    - run: rclone copy -vv ./orbiter/Orbiter-${{ github.ref_name }}.zip orbiter:orbiter-releases/ --s3-disable-checksum --s3-upload-cutoff=5G --max-size=5G --s3-upload-concurrency=1 --transfers=1 --retries=1 --multi-thread-cutoff=0 --multi-thread-streams=1
+    - run: rclone copy -vv ./orbiter/Orbiter-${{ github.ref_name }}-${{matrix.architecture}}.zip orbiter:orbiter-releases/ --s3-disable-checksum --s3-upload-cutoff=5G --max-size=5G --s3-upload-concurrency=1 --transfers=1 --retries=1 --multi-thread-cutoff=0 --multi-thread-streams=1
 
+  publish:
+    name: Publish
+    needs: [package]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
     - name: "Create Release"
       uses: softprops/action-gh-release@v3
       with:
         body: |
           # Orbiter ${{ github.ref_name }}
 
-          Orbiter releases are over 2GB in size and therefore cannot be hosted on GitHub directly. Download Orbiter ${{ github.ref_name }} from the CDN link:
+          Orbiter releases are over 2GB in size and therefore cannot be hosted on GitHub directly. Download Orbiter ${{ github.ref_name }} from the CDN links:
 
-          https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ github.ref_name }}.zip
+          https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ github.ref_name }}-x64.zip (64-bit)
+          https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ github.ref_name }}-x86.zip (32-bit)
         tag_name: ${{ github.ref_name }}
         prerelease: false
         make_latest: true
