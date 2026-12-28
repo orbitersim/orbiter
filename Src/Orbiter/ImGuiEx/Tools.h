@@ -53,7 +53,7 @@ struct WidgetSkin {
     std::vector<Layer> active;
 };
 
-enum class CustomType { Button, Count };
+enum class CustomType { Button, SeparatorText, Count };
 
 void SetCustomSkin(CustomType type, WidgetSkin &);
 const WidgetSkin &GetCustomSkin(CustomType type);

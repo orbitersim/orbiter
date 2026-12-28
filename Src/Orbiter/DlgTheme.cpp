@@ -15,7 +15,8 @@ static const char *callback = "theme";
 static const char *themesPath = "Themes";
 
 const char *skinNames[(int)ImGuiEx::CustomType::Count] = {
-    "button"
+    "button",
+    "separatortext"
 };
 
 static lua_State *L = NULL;
@@ -262,8 +263,11 @@ void ReadLayers(lua_State *L, const char *state, std::vector<ImGuiEx::Layer> &ou
             while(type < 8 && strcmp(name, types[type]))
                 ++type;
             lua_pop(L, 1);
-            if(type == 8)
-                luaL_error(L, "unknown layer type");
+            if(type == 8) {
+                lua_pop(L, 1);
+                oapiAddNotification(OAPINOTIF_ERROR, "Theme error", "Unknown layer type");
+                continue;
+            }
 
             lua_getfield(L, -1, "gradient");
             name = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
@@ -348,7 +352,12 @@ static void ReadSkins()
                         lua_pop(L, 1);
                     }
                     lua_pop(L, 1);
-                } else luaL_error(L, "unknown shape '%s'", shape);
+                } else {
+                    lua_pop(L, 2);
+                    oapiAddNotification(OAPINOTIF_ERROR, "Theme error", "Unknown shape");
+                    continue;
+//                    luaL_error(L, "unknown shape '%s'", shape);
+                }
                 lua_pop(L, 1);
 
                 skin.textColor = style.Colors[ImGuiCol_Text];
@@ -369,6 +378,7 @@ static void ReadSkins()
 
                 ImGuiEx::SetCustomSkin((ImGuiEx::CustomType)i, skin);
             }
+            lua_pop(L, 1);
         }
     }
 }

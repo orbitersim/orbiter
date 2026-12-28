@@ -127,7 +127,7 @@ bool ButtonPressed(const char *label, const ImVec2 &size)
 void oapi::RControl::OnDraw()
 {
 	char cbuf[128];
-	ImGui::SeparatorText("Vessel");
+	ImGuiEx::SeparatorText("Vessel");
 	ImGui::SetNextItemWidth(160.0f);
 	if(ImGui::BeginAnimatedCombo("##Vessel", m_vesselName.c_str(), ImGuiComboFlags_HeightLargest)) {
 		for (int i = 0; i < oapiGetVesselCount(); i++) {
@@ -149,7 +149,7 @@ void oapi::RControl::OnDraw()
 	if(ImGuiEx::Button("Set focus")) {
 		oapiSetFocusObject(m_pVessel->GetHandle());
 	}
-	ImGui::SeparatorText("Engines");
+	ImGuiEx::SeparatorText("Engines");
 	float lvl = -m_pVessel->GetThrusterGroupLevel (THGROUP_RETRO);
 	ImGui::SetNextItemWidth(160.0f);
 	if(ImGui::SliderFloat("##Retro", &lvl, -1.0, 0.0, ICON_FA_ANGLES_LEFT " Retro", ImGuiSliderFlags_AlwaysClamp)) {
@@ -176,7 +176,7 @@ void oapi::RControl::OnDraw()
 	w = ImGui::GetContentRegionAvail().x / 2.0f;
 	ImVec2 childSize = ImVec2(w, btnSize.y * 5.0f);
 	ImGui::BeginChild("Left", childSize);
-	ImGui::SeparatorText("RCS Rotation");
+	ImGuiEx::SeparatorText("RCS Rotation");
 
 	ImGui::Dummy(btnSize);
 	ImGui::SameLine();
@@ -207,7 +207,7 @@ void oapi::RControl::OnDraw()
 	ImGui::EndChild();
 	ImGui::SameLine();
 	ImGui::BeginChild("Right", childSize);
-	ImGui::SeparatorText("RCS Translation");
+	ImGuiEx::SeparatorText("RCS Translation");
 	ImGui::Dummy(btnSize);
 	ImGui::SameLine();
 	if(ButtonPressed(ICON_FA_ARROW_UP, btnSize))
@@ -232,7 +232,7 @@ void oapi::RControl::OnDraw()
 		m_pVessel->IncThrusterGroupLevel_SingleStep (THGROUP_ATT_RIGHT, m_RCSlevel);
 	ImGui::EndChild();
 
-	ImGui::SeparatorText("Nav mode");
+	ImGuiEx::SeparatorText("Nav mode");
 	
 	btnSize.x = ImGui::GetContentRegionAvail().x / 3.0f - ImGui::GetStyle().FramePadding.x * 4.0f / 3.0f;
 	if(ImGuiEx::Button("Killrot", btnSize))

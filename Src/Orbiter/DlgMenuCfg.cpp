@@ -31,7 +31,7 @@ void DlgMenuCfg::OnDraw()
 	if(ImGui::BeginTabBar("##MenuCfgTab")) {
 		if(ImGui::BeginTabItem("Appearance")) {
 			ImGui::BeginChild("##Child");
-			ImGui::SeparatorText("Menu bar");
+			ImGuiEx::SeparatorText("Menu bar");
 			ImGui::PushID(1);
 			ImGui::RadioButton("Show", &prm.MenuMode, 0);
 			ImGui::SameLine();
@@ -47,7 +47,7 @@ void DlgMenuCfg::OnDraw()
 			ImGui::SliderInt("Spacing", &prm.MenuButtonSpacing, 1, 32);
 			ImGui::PopID();
 
-			ImGui::SeparatorText("Info bars");
+			ImGuiEx::SeparatorText("Info bars");
 			ImGui::PushID(2);
 			ImGui::RadioButton("Show", &prm.InfoMode, 0);
 			ImGui::SameLine();
@@ -58,7 +58,7 @@ void DlgMenuCfg::OnDraw()
 			ImGui::SliderInt("Opacity", &prm.InfoOpacity, 0, 10);
 			ImGui::PopID();
 
-			ImGui::SeparatorText("FPS info bar");
+			ImGuiEx::SeparatorText("FPS info bar");
 			const char *fpsmode[]={"None", "On the left", "On the right"};
 			ImGui::Combo("##FPSMode", &prm.FPS, fpsmode, IM_ARRAYSIZE(fpsmode));
 

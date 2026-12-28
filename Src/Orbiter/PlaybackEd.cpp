@@ -98,7 +98,7 @@ void DlgPlaybackEditor::OnDraw() {
         ImGui::EndTable();
     }
 
-	ImGui::SeparatorText("Insert event");
+	ImGuiEx::SeparatorText("Insert event");
 	if(ImGuiEx::Button("NOTE")) {
 		InsertEvent(new NoteEvent (td.SimT0, "New note"));
 	}

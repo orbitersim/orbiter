@@ -151,7 +151,7 @@ public:
 			
 			ImGui::SameLine();
 			ImGui::BeginChild("##LuaTermCommands");
-				ImGui::SeparatorText("Execution");
+				ImGuiEx::SeparatorText("Execution");
 				if(ImGuiEx::Button(ICON_FA_PLAY)) {
 					ExecuteCommandBuffer();
 				}
@@ -163,7 +163,7 @@ public:
 									  "Otherwise, you can enter multiple lines at once and execute\n"
 									  "them with Ctrl-Enter or the " ICON_FA_PLAY " button");
 
-				ImGui::SeparatorText("History");
+				ImGuiEx::SeparatorText("History");
 				if(ImGuiEx::Button(ICON_FA_ARROW_UP)) {
 					HistoryPrev();
 				}

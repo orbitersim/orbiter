@@ -179,7 +179,7 @@ function theme(hudcolor)
             ChildBorderSize  = 1.0,
             WindowBorderSize = 1.0,
 			
-			FramePadding = {10,20},
+			FramePadding = {2,2},
 
             WindowMenuButtonPosition = "Right"
         },
@@ -202,26 +202,39 @@ void ImGui::RenderFrame(ImVec2 p_min, ImVec2 p_max, ImU32 fill_col, bool borders
 
         skins = {
             button = {
-                shape = "slant",
+                shape = "rect",
 				slant = 8,
 				radius = 6,
 				cuts = {15,15,0,0},
                 normal = { 
                     fill(glowSoft),
-					bevel(glowMedium, black, 10),
+					bevel(glowMedium, black, 1),
 --                    offset(outline(black), {1,1}),
                     outline(glowMedium)
                 },
                 hover = {
-                    fill(glowMedium, 5),
+                    fill(glowMedium, 1),
 --                    offset(outline(black), {1,1}),
 --                    outline(glowMedium)
+					brackets(glowStrong, 5)
                 },
                 active = {
                     fill(glowStrong),
                     outline(glowMedium)
                 }
-            }
+            },
+			separatortext = {
+                shape = "rect",
+				radius = 6,
+				normal = {
+					--fill(glowSoft),
+                    --gradientv(rgb(0,0,0), glowSoft),
+                    gradienth(glowMedium, rgb(0,0,0)),
+					edge(glowStrong, 3),
+					stripes(glowSoft, 3),
+					--brackets(glowStrong, 5)
+				}
+			}
         }
     }
 end

@@ -32,7 +32,7 @@ end
 function gradienth(c1, c2, inset)
     return { 
         type = "gradient",
-        gradienttype = "horizontal",
+        gradient = "horizontal",
         color = c1,
         color2 = c2,
         inset = inset or 0
@@ -42,7 +42,7 @@ end
 function gradientv(c1, c2, inset)
     return { 
         type = "gradient",
-        gradienttype = "vertical",
+        gradient = "vertical",
         color = c1,
         color2 = c2,
         inset = inset or 0

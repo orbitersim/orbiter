@@ -61,6 +61,7 @@ set(common_src
 	Select.cpp
 	OptionsPages.cpp
     ImGuiEx/Button.cpp
+    ImGuiEx/SeparatorText.cpp
     ImGuiEx/Tools.cpp
 # Body classes
 	Body.cpp

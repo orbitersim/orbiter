@@ -170,70 +170,70 @@ public:
 		const float child_height = 50.0f;
 		const ImVec2 button_sz(ImVec2(60, 20));
 		ImGui::BeginChild("Landing Gear", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, child_height));
-		ImGui::SeparatorText("Landing Gear");
+		ImGuiEx::SeparatorText("Landing Gear");
 		if(ImGuiEx::Button("Up###lgearup", button_sz)) { m_dg->SubsysGear()->RaiseGear(); }
 		DrawState(m_dg->SubsysGear()->GearState(), "Raised", "Raising", "Lowering", "Lowered");
 		if(ImGuiEx::Button("Down###lgeardown", button_sz)) { m_dg->SubsysGear()->LowerGear(); }
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("Retro Doors", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Retro Doors");
+		ImGuiEx::SeparatorText("Retro Doors");
 		if(ImGuiEx::Button("Close###rdoorsc", button_sz)) { m_dg->SubsysMainRetro()->CloseRetroCover(); }
 		DrawState(m_dg->SubsysMainRetro()->RetroCoverState(), "Closed", "Closing", "Opening", "Opened");
 		if(ImGuiEx::Button("Open###rdoorso", button_sz)) { m_dg->SubsysMainRetro()->OpenRetroCover(); }
 		ImGui::EndChild();
 
 		ImGui::BeginChild("Airbrake", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, child_height));
-		ImGui::SeparatorText("Airbrake");
+		ImGuiEx::SeparatorText("Airbrake");
 		if(ImGuiEx::Button("Retract###airbraker", button_sz)) { m_dg->SubsysAerodyn()->RetractAirbrake(); }
 		DrawState(m_dg->SubsysAerodyn()->AirbrakeSubsys()->State(), "Retracted", "Retracting", "Extending", "Extended");
 		if(ImGuiEx::Button("Extend###airbrakee", button_sz)) { m_dg->SubsysAerodyn()->ExtendAirbrake(); }
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("Top Hatch", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Top Hatch");
+		ImGuiEx::SeparatorText("Top Hatch");
 		if(ImGuiEx::Button("Close###tophatchc", button_sz)) { m_dg->SubsysPressure()->CloseHatch(); }
 		DrawState(m_dg->SubsysPressure()->HatchState(), "Closed", "Closing", "Opening", "Opened");
 		if(ImGuiEx::Button("Open###tophatcho", button_sz)) { m_dg->SubsysPressure()->OpenHatch(); }
 		ImGui::EndChild();
 
 		ImGui::BeginChild("Inner Airlock", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, child_height));
-		ImGui::SeparatorText("Inner Airlock");
+		ImGuiEx::SeparatorText("Inner Airlock");
 		if(ImGuiEx::Button("Close###ilockc", button_sz)) { m_dg->SubsysPressure()->CloseInnerAirlock(); }
 		DrawState(m_dg->SubsysPressure()->ILockState(), "Closed", "Closing", "Opening", "Opened");
 		if(ImGuiEx::Button("Open###ilocko", button_sz)) { m_dg->SubsysPressure()->OpenInnerAirlock(); }
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("Outer Airlock", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Outer Airlock");
+		ImGuiEx::SeparatorText("Outer Airlock");
 		if(ImGuiEx::Button("Close###olockc", button_sz)) { m_dg->SubsysPressure()->CloseOuterAirlock(); }
 		DrawState(m_dg->SubsysPressure()->OLockState(), "Closed", "Closing", "Opening", "Opened");
 		if(ImGuiEx::Button("Open###olocko", button_sz)) { m_dg->SubsysPressure()->OpenOuterAirlock(); }
 		ImGui::EndChild();
 
 		ImGui::BeginChild("Nose Cone", ImVec2(ImGui::GetContentRegionAvail().x * 0.5f, child_height));
-		ImGui::SeparatorText("Nose Cone");
+		ImGuiEx::SeparatorText("Nose Cone");
 		if(ImGuiEx::Button("Close###nconec", button_sz)) { m_dg->SubsysDocking()->CloseNcone(); }
 		DrawState(m_dg->SubsysDocking()->NconeState(), "Closed", "Closing", "Opening", "Opened");
 		if(ImGuiEx::Button("Open###nconeo", button_sz)) { m_dg->SubsysDocking()->OpenNcone(); }
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("Escape Ladder", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Escape Ladder");
+		ImGuiEx::SeparatorText("Escape Ladder");
 		if(ImGuiEx::Button("Stow###eladders", button_sz)) { m_dg->SubsysDocking()->RetractLadder(); }
 		DrawState(m_dg->SubsysDocking()->LadderState(), "Stowed", "Stowing", "Extending", "Extended");
 		if(ImGuiEx::Button("Extend###eladdere", button_sz)) { m_dg->SubsysDocking()->ExtendLadder(); }
 		ImGui::EndChild();
 
 		ImGui::BeginChild("Radiator", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Radiator");
+		ImGuiEx::SeparatorText("Radiator");
 		if(ImGuiEx::Button("Stow###radiators", button_sz)) { m_dg->SubsysThermal()->CloseRadiator(); }
 		DrawState(m_dg->SubsysThermal()->RadiatorState(), "Stowed", "Stowing", "Extending", "Extended");
 		if(ImGuiEx::Button("Extend###radiatore", button_sz)) { m_dg->SubsysThermal()->OpenRadiator(); }
 		ImGui::EndChild();
 
 		ImGui::BeginChild("Lights");
-		ImGui::SeparatorText("Lights");
+		ImGuiEx::SeparatorText("Lights");
 		bool instrument_light = m_dg->SubsysLights()->InstrumentlightSubsys()->GetLight();
 		if(ImGui::Checkbox("Instruments", &instrument_light)) {
 			m_dg->SubsysLights()->InstrumentlightSubsys()->SetLight(instrument_light);
@@ -250,7 +250,7 @@ public:
 		}
 
 		ImGui::BeginChild("Landing / Docking", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Landing / Docking");
+		ImGuiEx::SeparatorText("Landing / Docking");
 		int ld_light = m_dg->SubsysLights()->LandDocklightSubsys()->GetLight();
 		ImGui::RadioButton("Off###ldlightoff", &ld_light, 0); ImGui::SameLine();
 		ImGui::RadioButton("Docking", &ld_light, 1); ImGui::SameLine();
@@ -259,7 +259,7 @@ public:
 		ImGui::EndChild();
 
 		ImGui::BeginChild("Flood Light", ImVec2(0.0f, child_height));
-		ImGui::SeparatorText("Flood Light");
+		ImGuiEx::SeparatorText("Flood Light");
 		int flood_light = m_dg->SubsysLights()->CockpitlightSubsys()->GetLight();
 		ImGui::RadioButton("Off###floodlightoff", &flood_light, 0); ImGui::SameLine();
 		ImGui::RadioButton("White", &flood_light, 1); ImGui::SameLine();

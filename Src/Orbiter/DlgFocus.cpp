@@ -49,7 +49,7 @@ void DlgFocus::OnDraw() {
 void DlgFocus::DrawAll() {
     ImGuiWindowFlags window_flags =  ImGuiChildFlags_ResizeX;
     ImGui::BeginChild("ChildL", ImVec2(150, 0), 0, window_flags);
-    ImGui::SeparatorText("Available targets");
+    ImGuiEx::SeparatorText("Available targets");
 	ImGui::BeginChild("ChildL_inner");
     for (int i = 0; i < g_psys->nVessel(); i++) {
         Vessel *vessel = g_psys->GetVessel(i);
@@ -69,7 +69,7 @@ void DlgFocus::DrawAll() {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("ChildR");
-    ImGui::SeparatorText("Selected target");
+    ImGuiEx::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
     if(ImGuiEx::Button("Select", button_sz)) {
@@ -89,7 +89,7 @@ void DlgFocus::DrawAll() {
 void DlgFocus::DrawNearby() {
     ImGuiWindowFlags window_flags = ImGuiChildFlags_ResizeX;
     ImGui::BeginChild("ChildL", ImVec2(150, 0), 0, window_flags);
-    ImGui::SeparatorText("Available targets");
+    ImGuiEx::SeparatorText("Available targets");
 	ImGui::BeginChild("ChildL_inner");
 
     const Vector &campos = g_camera->GPos();
@@ -116,7 +116,7 @@ void DlgFocus::DrawNearby() {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("ChildR");
-    ImGui::SeparatorText("Selected target");
+    ImGuiEx::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
     if(ImGuiEx::Button("Select", button_sz)) {
@@ -150,7 +150,7 @@ void DlgFocus::DrawLocation() {
 
     ImGuiWindowFlags window_flags =  ImGuiChildFlags_ResizeX;
     ImGui::BeginChild("ChildL", ImVec2(150,0), 0, window_flags);
-    ImGui::SeparatorText("Available targets");
+    ImGuiEx::SeparatorText("Available targets");
 	ImGui::BeginChild("ChildL_inner");
 
     for(auto &kw : vesselMap) {
@@ -172,7 +172,7 @@ void DlgFocus::DrawLocation() {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("ChildR");
-    ImGui::SeparatorText("Selected target");
+    ImGuiEx::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
     if(ImGuiEx::Button("Select", button_sz)) {
@@ -201,7 +201,7 @@ void DlgFocus::DrawClass() {
 
     ImGuiWindowFlags window_flags = ImGuiChildFlags_ResizeX;
     ImGui::BeginChild("ChildL", ImVec2(150,0), 0, window_flags);
-    ImGui::SeparatorText("Available targets");
+    ImGuiEx::SeparatorText("Available targets");
 	ImGui::BeginChild("ChildL_inner");
 
     for(auto &kw : vesselMap) {
@@ -223,7 +223,7 @@ void DlgFocus::DrawClass() {
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("ChildR");
-    ImGui::SeparatorText("Selected target");
+    ImGuiEx::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
     if(ImGuiEx::Button("Select", button_sz)) {

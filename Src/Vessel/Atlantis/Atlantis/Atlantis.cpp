@@ -87,7 +87,7 @@ void RMSDialog::OnDraw()
 		oapiSetShowGrapplePoints (show);
 	}
 
-	ImGui::SeparatorText("Wrist");
+	ImGuiEx::SeparatorText("Wrist");
 	ImVec2 sz = ImGui::CalcTextSize(ICON_FA_ARROW_ROTATE_RIGHT) * 2.0f;
 
 	ImGuiEx::Button(ICON_FA_ARROW_ROTATE_RIGHT"##Wrist", sz);
@@ -128,7 +128,7 @@ void RMSDialog::OnDraw()
 
 
 
-	ImGui::SeparatorText("Elbow");
+	ImGuiEx::SeparatorText("Elbow");
 	// up/down
 	ImGui::Dummy(sz);
 	ImGui::SameLine();
@@ -146,7 +146,7 @@ void RMSDialog::OnDraw()
 	}
 
 
-	ImGui::SeparatorText("Shoulder");
+	ImGuiEx::SeparatorText("Shoulder");
 
 	ImGui::Dummy(sz);
 	ImGui::SameLine();
@@ -174,7 +174,7 @@ void RMSDialog::OnDraw()
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_sy, m_atlantis->arm_sy);
 	}
 
-	ImGui::SeparatorText("RMS");
+	ImGuiEx::SeparatorText("RMS");
 	ImGui::BeginDisabled(m_atlantis->SatGrappled());
 	if(ImGuiEx::Button("Stow")) {
 		if (m_atlantis->center_arm = !m_atlantis->center_arm) {
@@ -189,7 +189,7 @@ void RMSDialog::OnDraw()
 	}
 	ImGui::EndDisabled();
 
-	ImGui::SeparatorText("Payload");
+	ImGuiEx::SeparatorText("Payload");
 	ImGui::BeginDisabled(!m_atlantis->SatStowed() && !m_atlantis->CanArrest());
 	if(ImGuiEx::Button(m_atlantis->SatStowed() ? "Purge" : "Arrest")) {
 		m_atlantis->ToggleArrest();
