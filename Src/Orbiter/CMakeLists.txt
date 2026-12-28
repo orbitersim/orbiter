@@ -60,6 +60,8 @@ set(common_src
 	htmlctrl.c
 	Select.cpp
 	OptionsPages.cpp
+    ImGuiEx/Button.cpp
+    ImGuiEx/Tools.cpp
 # Body classes
 	Body.cpp
 	BodyIntegrator.cpp

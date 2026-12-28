@@ -85,7 +85,7 @@ public:
 		ImGui::SliderFloatReset("Local Lights Max", &Config->GFXLocalMax, 0.001f, 1.0f, 0.5f, "%1.2f");
 		ImGui::SliderFloatReset("Sun Glare Intensity", &Config->GFXGlare, 0.001f, 1.0f, 0.5f, "%1.2f");
 
-		if(ImGui::Button("Recrete Sun/Glares")) {
+		if(ImGuiEx::Button("Recrete Sun/Glares")) {
 			g_client->GetScene()->CreateSunGlare();
 		}
 		ImGui::PopItemWidth();

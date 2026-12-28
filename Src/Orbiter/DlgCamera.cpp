@@ -310,7 +310,7 @@ void DlgCamera::DrawGroundMode()
 	float button_w = std::min(100.0f, ImGui::GetContentRegionAvail().x);
 	ImVec2 button_sz(ImVec2(button_w, 20));
 	ImGui::BeginDisabled(!m_PosEdited);
-	if (ImGui::Button("Apply", button_sz)) {
+	if (ImGuiEx::Button("Apply", button_sz)) {
 		double deg_lng, deg_lat, _alt;
 		if (sscanf(longitude, "%lf", &deg_lng) == 1 &&
 			sscanf(latitude, "%lf", &deg_lat) == 1 &&
@@ -396,7 +396,7 @@ void DlgCamera::DrawControl()
 	if (have_fwdbt) {
 		ImGui::BeginDisabled(g_camera->IsCockpitDefaultDir());
 		ImGui::SetCursorPos(ImVec2(cnt.x, cnt.y));
-		ImGui::Button("X", ImVec2(20, 20));
+		ImGuiEx::Button("X", ImVec2(20, 20));
 		if (ImGui::IsItemActive())
 			g_camera->ResetCockpitDir();
 		ImGui::EndDisabled();
@@ -425,11 +425,11 @@ void DlgCamera::DrawControl()
 		if (ImGui::IsItemActive())
 			g_camera->AddPhi(dt);
 		ImGui::SetCursorPos(ImVec2(cnt.x + 50, cnt.y - 25));
-		ImGui::Button("Up", ImVec2(40, 20));
+		ImGuiEx::Button("Up", ImVec2(40, 20));
 		if (ImGui::IsItemActive())
 			g_camera->ChangeDist(1.0 + dt);
 		ImGui::SetCursorPos(ImVec2(cnt.x + 50, cnt.y + 25));
-		ImGui::Button("Down", ImVec2(40, 20));
+		ImGuiEx::Button("Down", ImVec2(40, 20));
 		if (ImGui::IsItemActive())
 			g_camera->ChangeDist(1.0 / (1.0 + dt));
 		ImGui::EndChild();
@@ -482,16 +482,16 @@ void DlgCamera::DrawControl()
 		ImVec2 cnt(ImGui::GetContentRegionAvail().x / 2, 50);
 		ImVec2 size1(60, 20), size2(50, 20);
 		ImGui::SetCursorPos(ImVec2(cnt.x - 30, cnt.y - 25));
-		if (ImGui::Button("Forward", size1))
+		if (ImGuiEx::Button("Forward", size1))
 			g_focusobj->LeanCamera(1);
 		ImGui::SetCursorPos(ImVec2(cnt.x - 52.5, cnt.y));
-		if (ImGui::Button("Left", size2))
+		if (ImGuiEx::Button("Left", size2))
 			g_focusobj->LeanCamera(2);
 		ImGui::SetCursorPos(ImVec2(cnt.x + 2.5, cnt.y));
-		if (ImGui::Button("Right", size2))
+		if (ImGuiEx::Button("Right", size2))
 			g_focusobj->LeanCamera(3);
 		ImGui::SetCursorPos(ImVec2(cnt.x - 30, cnt.y + 25));
-		if (ImGui::Button("Default", size1))
+		if (ImGuiEx::Button("Default", size1))
 			g_focusobj->LeanCamera(0);
 
 		ImGui::EndChild();
@@ -690,13 +690,13 @@ void DlgCamera::DrawPreset() {
 
 	ImGui::BeginChild("ChildR");
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
-    if(ImGui::Button("Add", button_sz)) {
+    if(ImGuiEx::Button("Add", button_sz)) {
         g_camera->AddPreset();
     }
-    if(ImGui::Button("Delete", button_sz)) {
+    if(ImGuiEx::Button("Delete", button_sz)) {
         g_camera->DelPreset(m_SelectedPreset);
     }
-    if(ImGui::Button("Clear", button_sz)) {
+    if(ImGuiEx::Button("Clear", button_sz)) {
         g_camera->ClearPresets();
     }
 

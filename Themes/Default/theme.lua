@@ -110,6 +110,11 @@ function theme(hudcolor)
     local title       = mul(hudcolor, 0.20)
     local titleActive = mul(hudcolor, 0.35)
 
+    local black = rgb(0,0,0)
+    local white = rgb(1,1,1)
+    local gray1 = rgb(0.5,0.5,0.5)
+    local gray2 = rgb(0.75,0.75,0.75)
+
     return {
         colors = {
 
@@ -173,8 +178,50 @@ function theme(hudcolor)
             FrameBorderSize  = 1.0,
             ChildBorderSize  = 1.0,
             WindowBorderSize = 1.0,
+			
+			FramePadding = {10,20},
 
             WindowMenuButtonPosition = "Right"
+        },
+
+        --[[
+void ImGui::RenderFrame(ImVec2 p_min, ImVec2 p_max, ImU32 fill_col, bool borders, float rounding)
+{
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* window = g.CurrentWindow;
+    window->DrawList->AddRectFilled(p_min, p_max, fill_col, rounding);
+    const float border_size = g.Style.FrameBorderSize;
+    if (borders && border_size > 0.0f)
+    {
+        window->DrawList->AddRect(p_min + ImVec2(1, 1), p_max + ImVec2(1, 1), GetColorU32(ImGuiCol_BorderShadow), rounding, 0, border_size);
+        window->DrawList->AddRect(p_min, p_max, GetColorU32(ImGuiCol_Border), rounding, 0, border_size);
+    }
+}
+
+        ]]
+
+        skins = {
+            button = {
+                shape = "slant",
+				slant = 8,
+				radius = 6,
+				cuts = {15,15,0,0},
+                normal = { 
+                    fill(glowSoft),
+					bevel(glowMedium, black, 10),
+--                    offset(outline(black), {1,1}),
+                    outline(glowMedium)
+                },
+                hover = {
+                    fill(glowMedium, 5),
+--                    offset(outline(black), {1,1}),
+--                    outline(glowMedium)
+                },
+                active = {
+                    fill(glowStrong),
+                    outline(glowMedium)
+                }
+            }
         }
     }
 end

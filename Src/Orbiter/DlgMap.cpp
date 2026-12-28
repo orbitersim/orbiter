@@ -8,8 +8,8 @@
 #include "Orbiter.h"
 #include "Psys.h"
 #include "Celbody.h"
-#include "Psys.h"
 #include "imgui.h"
+#include "imgui_extras.h"
 #include "IconsFontAwesome6.h"
 #include "DlgInfo.h"
 
@@ -401,7 +401,7 @@ void DlgMap::DrawMenu() {
 
 	ImGui::SameLine();
 
-	if(ImGui::Button(ICON_FA_FILTER)) {
+	if(ImGuiEx::Button(ICON_FA_FILTER)) {
         ImGui::OpenPopup("dlgmap_search_filter");
 	}
     ImVec2 btn_pos = ImGui::GetItemRectMin();
@@ -429,14 +429,14 @@ void DlgMap::DrawMenu() {
 		SetSelection(searchbuf);
 	}
 	ImGui::SameLine();
-	if(ImGui::Button(ICON_FA_MAGNIFYING_GLASS)) {
+	if(ImGuiEx::Button(ICON_FA_MAGNIFYING_GLASS)) {
 		SetSelection(searchbuf);
 	}
 	ImGui::SetItemTooltip("Search object");
 
 	ImGui::BeginDisabled(!enableInfo);
 	ImGui::SameLine();
-	if(ImGui::Button(ICON_FA_CIRCLE_INFO)) {
+	if(ImGuiEx::Button(ICON_FA_CIRCLE_INFO)) {
 		VectorMap::OBJTYPE obj = vectormap->GetSelection ();
 		if (obj.type == DISP_BASE || obj.type == DISP_VESSEL || obj.type == DISP_MOON) {
 			DlgInfo *pInfo = g_pOrbiter->DlgMgr()->EnsureEntry<DlgInfo> ();

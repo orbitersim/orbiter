@@ -8,6 +8,7 @@
 #include "DlgFunction.h"
 #include "Orbiter.h"
 #include "imgui.h"
+#include "imgui_extras.h"
 #include "IconsFontAwesome6.h"
 
 extern Orbiter *g_pOrbiter;
@@ -19,7 +20,7 @@ DlgFunction::DlgFunction() : ImGuiDialog(ICON_FA_PUZZLE_PIECE " Orbiter: Custom 
 void DlgFunction::OnDraw() {
 	ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
     for (int i = 0; i < g_pOrbiter->ncustomcmd; i++) {
-	    if(ImGui::Button(g_pOrbiter->customcmd[i].label, button_sz)) {
+	    if(ImGuiEx::Button(g_pOrbiter->customcmd[i].label, button_sz)) {
             g_pOrbiter->customcmd[i].func (g_pOrbiter->customcmd[i].context);
         }
         if (ImGui::IsItemHovered())

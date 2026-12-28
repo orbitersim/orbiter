@@ -11,6 +11,7 @@
 #include "Orbiter.h"
 #include "Camera.h"
 #include "imgui.h"
+#include "imgui_extras.h"
 #include <map>
 #include "IconsFontAwesome6.h"
 
@@ -71,13 +72,13 @@ void DlgFocus::DrawAll() {
     ImGui::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
-    if(ImGui::Button("Select", button_sz)) {
+    if(ImGuiEx::Button("Select", button_sz)) {
         Vessel *vessel = g_psys->GetVessel (m_SelectedShip.c_str(), true);
         if (vessel) {
             g_pOrbiter->SetFocusObject (vessel);
         }
     }
-    if(ImGui::Button("Previous", button_sz)) {
+    if(ImGuiEx::Button("Previous", button_sz)) {
         if (g_pfocusobj) {
             g_pOrbiter->SetFocusObject (g_pfocusobj);
 			m_SelectedShip = g_pfocusobj->Name();
@@ -118,13 +119,13 @@ void DlgFocus::DrawNearby() {
     ImGui::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
-    if(ImGui::Button("Select", button_sz)) {
+    if(ImGuiEx::Button("Select", button_sz)) {
         Vessel *vessel = g_psys->GetVessel (m_SelectedShip.c_str(), true);
         if (vessel) {
             g_pOrbiter->SetFocusObject (vessel);
         }
     }
-    if(ImGui::Button("Previous", button_sz)) {
+    if(ImGuiEx::Button("Previous", button_sz)) {
         if (g_pfocusobj) {
             g_pOrbiter->SetFocusObject (g_pfocusobj);
 			m_SelectedShip = g_pfocusobj->Name();
@@ -174,13 +175,13 @@ void DlgFocus::DrawLocation() {
     ImGui::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
-    if(ImGui::Button("Select", button_sz)) {
+    if(ImGuiEx::Button("Select", button_sz)) {
         Vessel *vessel = g_psys->GetVessel (m_SelectedShip.c_str(), true);
         if (vessel) {
             g_pOrbiter->SetFocusObject (vessel);
         }
     }
-    if(ImGui::Button("Previous", button_sz)) {
+    if(ImGuiEx::Button("Previous", button_sz)) {
         if (g_pfocusobj) {
             g_pOrbiter->SetFocusObject (g_pfocusobj);
 			m_SelectedShip = g_pfocusobj->Name();
@@ -225,13 +226,13 @@ void DlgFocus::DrawClass() {
     ImGui::SeparatorText("Selected target");
     ImGui::TextUnformatted(m_SelectedShip.c_str());
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
-    if(ImGui::Button("Select", button_sz)) {
+    if(ImGuiEx::Button("Select", button_sz)) {
         Vessel *vessel = g_psys->GetVessel (m_SelectedShip.c_str(), true);
         if (vessel) {
             g_pOrbiter->SetFocusObject (vessel);
         }
     }
-    if(ImGui::Button("Previous", button_sz)) {
+    if(ImGuiEx::Button("Previous", button_sz)) {
         if (g_pfocusobj) {
             g_pOrbiter->SetFocusObject (g_pfocusobj);
 			m_SelectedShip = g_pfocusobj->Name();

@@ -1,6 +1,8 @@
 #include "DlgTheme.h"
+#include "ImGuiEx/Tools.h"
 #include "OrbiterAPI.h"
 #include <filesystem>
+#include <algorithm>
 namespace fs = std::filesystem;
 
 extern "C" {
@@ -11,6 +13,10 @@ extern "C" {
 
 static const char *callback = "theme";
 static const char *themesPath = "Themes";
+
+const char *skinNames[(int)ImGuiEx::CustomType::Count] = {
+    "button"
+};
 
 static lua_State *L = NULL;
 static std::string currentTheme;
@@ -191,10 +197,187 @@ static void ReadStyle()
     lua_pop(L, 1);
 }
 
+/*
+Read a Lua table and initialize a Layer vector
+
+e.g.
+
+layers = {
+    {
+        type = "outline",
+        color = {r,g,b,a},
+    },
+    {
+        type = "gradient",
+        gradient = "vertical",
+        color = {r,g,b,a},
+        color2 = {r2,g2,b2,a2},
+        inset = 1
+    },
+    {
+        type = "brackets",
+        color = {r,g,b,a},
+        size = 3
+    }
+}
+
+
+struct Layer {
+    enum Type { Fill, Gradient, Outline, Bevel, Stripes, Edge, Brackets } type;
+    enum GradientType { Vertical, Horizontal, Diagonal } gradientType;
+    ImVec4 color, color2;
+    float size;
+    float inset;
+    ImVec2 offset;
+};
+*/
+
+// like lua_getfield but provides a default value
+float luaL_getnumber(lua_State *L, int idx, const char *key, float def)
+{
+    lua_getfield(L, idx, key);
+    float v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : def;
+    lua_pop(L, 1);
+    return v;
+}
+
+const char *luaL_tostring(lua_State *L, int idx, const char *def)
+{
+    const char *s = lua_tostring(L, idx);
+    if(s) return s;
+    return def;
+}
+
+void ReadLayers(lua_State *L, const char *state, std::vector<ImGuiEx::Layer> &out)
+{
+    lua_getfield(L, -1, state);
+    const int count = lua_istable(L, -1) ? std::min((int)lua_objlen(L, -1), 32) : 0;
+    for(int i = 1; i <= count; ++i) {
+        lua_rawgeti(L, -1, i);
+        if(lua_istable(L, -1)) {
+            static const char *types[] = { "fill", "gradient", "outline", "bevel", "stripes", "edge", "brackets" };
+            lua_getfield(L, -1, "type");
+            const char *name = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+            int type = 0;
+            while(type < 8 && strcmp(name, types[type]))
+                ++type;
+            lua_pop(L, 1);
+            if(type == 8)
+                luaL_error(L, "unknown layer type");
+
+            lua_getfield(L, -1, "gradient");
+            name = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "";
+            int gradientType = 0;
+            if(!strcmp(name, "vertical")) gradientType = 0;
+            else if(!strcmp(name, "horizontal")) gradientType = 1;
+            lua_pop(L, 1);
+
+            ImGuiEx::Layer layer = { (ImGuiEx::Layer::Type)type, (ImGuiEx::Layer::GradientType)gradientType, ImVec4(), ImVec4(), 0.0f, 0.0f };
+            lua_getfield(L, -1, "color");
+            ToColor(L, layer.color);
+            lua_pop(L, 1);
+            lua_getfield(L, -1, "color2");
+            ToColor(L, layer.color2);
+            lua_pop(L, 1);
+            layer.size = std::clamp(luaL_getnumber(L, -1, "size", type == ImGuiEx::Layer::Stripes ? 3.0f : 1.0f), 1.0f, 64.0f);
+            layer.inset = luaL_getnumber(L, -1, "inset", 0.0f);
+            lua_getfield(L, -1, "offset");
+            if(lua_istable(L, -1)) {
+                lua_rawgeti(L, -1, 1);
+                lua_rawgeti(L, -2, 2);
+                layer.offset = ImVec2(lua_tonumber(L, -2), lua_tonumber(L, -1));
+                lua_pop(L, 2);
+            }
+            lua_pop(L, 1);
+
+            out.push_back(layer);
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+}
+
+static void ReadSkins()
+{
+    ImGuiStyle &style = ImGui::GetStyle();
+    lua_getfield(L, -1, "skins");
+    if(lua_istable(L, -1)) {
+        for(int i = 0; i < (int)ImGuiEx::CustomType::Count; i++) {
+            lua_getfield(L, -1, skinNames[i]);
+            if(lua_istable(L, -1)) {
+                /*
+                * struct WidgetSkin {
+                    bool enabled = false;
+                    Shape shape;
+                    // Shape specific parameters
+                    union {
+                        float radius;
+                        float slant;
+                        float cuts[4];
+                    };
+                    ImVec4 textColor;
+                    ImVec4 activeTextColor;
+                    ImVec2 textClickOffset;
+                    bool hoverFading;
+                    std::vector<Layer> normal;
+                    std::vector<Layer> hover;
+                    std::vector<Layer> active;
+                };
+                */
+                ImGuiEx::WidgetSkin skin;
+                skin.enabled = true;
+                lua_getfield(L, -1, "shape");
+                const char *shape = luaL_tostring(L, -1, "rect");
+                // enum class Shape { Rect, Round, Slant, Cut };
+                if(!strcmp(shape, "rect")) skin.shape = ImGuiEx::Shape::Rect;
+                else if(!strcmp(shape, "round")) {
+                    skin.shape = ImGuiEx::Shape::Round;
+                    skin.radius = luaL_getnumber(L, -2, "radius", 0.0f);
+                } else if(!strcmp(shape, "slant")) {
+                    skin.shape = ImGuiEx::Shape::Slant;
+                    skin.slant = luaL_getnumber(L, -2, "slant", 0.0f);
+                } else if(!strcmp(shape, "cut")) {
+                    skin.shape = ImGuiEx::Shape::Cut;
+                    lua_getfield(L, -2, "cuts");
+                    for(int i = 0; i < 4; ++i) {
+                        lua_rawgeti(L, -1, i + 1);
+                        if(lua_isnumber(L, -1))
+                            skin.cuts[i] = lua_tonumber(L, -1);
+                        else
+                            skin.cuts[i] = 0.0f;
+                        lua_pop(L, 1);
+                    }
+                    lua_pop(L, 1);
+                } else luaL_error(L, "unknown shape '%s'", shape);
+                lua_pop(L, 1);
+
+                skin.textColor = style.Colors[ImGuiCol_Text];
+                Color(L, "text", skin.textColor);
+                skin.activeTextColor = skin.textColor;
+                Color(L, "active_text", skin.activeTextColor);
+                lua_getfield(L, -1, "offset");
+                if(lua_istable(L, -1)) {
+                    lua_rawgeti(L, -1, 1);
+                    lua_rawgeti(L, -2, 2);
+                    skin.textClickOffset = ImVec2(lua_tonumber(L, -2), lua_tonumber(L, -1));
+                    lua_pop(L, 2);
+                }
+                lua_pop(L, 1);
+                ReadLayers(L, "normal", skin.normal);
+                ReadLayers(L, "hover", skin.hover);
+                ReadLayers(L, "active", skin.active);
+
+                ImGuiEx::SetCustomSkin((ImGuiEx::CustomType)i, skin);
+            }
+        }
+    }
+}
+
 static void ReadTheme()
 {
     ReadColors();
     ReadStyle();
+    ReadSkins();
 }
 
 void LoadTheme(const char *theme)
@@ -232,6 +415,8 @@ void SetThemeColor(const ImVec4 &hudcolor)
                 ok = lua_pcall(L, 1, 1, 0) == 0;
 
                 if(ok) {
+                    ImGuiEx::ClearCustomSkins();
+
                     ReadTheme();
                 }
             }

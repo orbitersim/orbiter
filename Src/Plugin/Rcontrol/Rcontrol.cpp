@@ -120,7 +120,7 @@ void oapi::RControl::clbkSimulationStart (RenderMode mode)
 
 bool ButtonPressed(const char *label, const ImVec2 &size)
 {
-	ImGui::Button(label, size);
+	ImGuiEx::Button(label, size);
 	return ImGui::IsItemActive();
 }
 
@@ -146,7 +146,7 @@ void oapi::RControl::OnDraw()
 		ImGui::EndAnimatedCombo();
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("Set focus")) {
+	if(ImGuiEx::Button("Set focus")) {
 		oapiSetFocusObject(m_pVessel->GetHandle());
 	}
 	ImGui::SeparatorText("Engines");
@@ -235,26 +235,26 @@ void oapi::RControl::OnDraw()
 	ImGui::SeparatorText("Nav mode");
 	
 	btnSize.x = ImGui::GetContentRegionAvail().x / 3.0f - ImGui::GetStyle().FramePadding.x * 4.0f / 3.0f;
-	if(ImGui::Button("Killrot", btnSize))
+	if(ImGuiEx::Button("Killrot", btnSize))
 		m_pVessel->ToggleNavmode(NAVMODE_KILLROT);
 
 	ImGui::SameLine();
-	if(ImGui::Button("Prograde", btnSize))
+	if(ImGuiEx::Button("Prograde", btnSize))
 		m_pVessel->ToggleNavmode(NAVMODE_PROGRADE);
 
 	ImGui::SameLine();
-	if(ImGui::Button("Normal", btnSize))
+	if(ImGuiEx::Button("Normal", btnSize))
 		m_pVessel->ToggleNavmode(NAVMODE_NORMAL);
 
 
-	if(ImGui::Button("HLevel", btnSize))
+	if(ImGuiEx::Button("HLevel", btnSize))
 		m_pVessel->ToggleNavmode(NAVMODE_HLEVEL);
 
 	ImGui::SameLine();
-	if(ImGui::Button("Retrograde", btnSize))
+	if(ImGuiEx::Button("Retrograde", btnSize))
 		m_pVessel->ToggleNavmode(NAVMODE_RETROGRADE);
 
 	ImGui::SameLine();
-	if(ImGui::Button("Anti Normal", btnSize))
+	if(ImGuiEx::Button("Anti Normal", btnSize))
 		m_pVessel->ToggleNavmode(NAVMODE_ANTINORMAL);
 }

@@ -164,7 +164,8 @@ void DlgOptions::DrawUI()
 	ImGui::SeparatorText("Color theme");
 	const auto &themes = GetThemeList();
 	const char *preview = GetCurrentTheme();
-	if (ImGui::BeginAnimatedCombo("##themes", preview)) {
+
+    if (ImGui::BeginAnimatedCombo("##themes", preview)) {
 		for(const auto &theme: themes) {
 			const bool is_selected = (theme.name == preview);
 			if (ImGui::Selectable(theme.name.c_str(), is_selected)) {
@@ -177,6 +178,10 @@ void DlgOptions::DrawUI()
 		}
 		ImGui::EndAnimatedCombo();
 	}
+#if 1
+    // reload every frame for debugging
+	g_pOrbiter->DlgMgr()->LoadTheme(GetCurrentTheme());
+#endif
 }
 void DlgOptions::DrawJoystick()
 {

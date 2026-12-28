@@ -248,7 +248,7 @@ void DlgExtMFD::OnDraw() {
 		if (label) {
 			ImGui::PushID(i);
 			ImGui::SetCursorPosY((i * sz.y - button_yoffset) / 6 + button_yoffset);
-			ImGui::Button(label, button_sz);
+			ImGuiEx::Button(label, button_sz);
 			if (ImGui::IsItemHovered()) {
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
 					m_mfd->ProcessButton(i, PANEL_MOUSE_LBDOWN);
@@ -291,7 +291,7 @@ void DlgExtMFD::OnDraw() {
 		if (label) {
 			ImGui::PushID(i);
 			ImGui::SetCursorPosY(((i - 6) * sz.y - button_yoffset) / 6 + button_yoffset);
-			ImGui::Button(label, button_sz);
+			ImGuiEx::Button(label, button_sz);
 			if (ImGui::IsItemHovered()) {
 				if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
 					m_mfd->ProcessButton(i, PANEL_MOUSE_LBDOWN);
@@ -313,11 +313,11 @@ void DlgExtMFD::OnDraw() {
 	ImGui::SetCursorPosX(60);
 
 
-	if (ImGui::Button("SEL", button_sz)) {
+	if (ImGuiEx::Button("SEL", button_sz)) {
 		m_mfd->ProcessButton(13, PANEL_MOUSE_LBDOWN);
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("MNU", button_sz)) {
+	if (ImGuiEx::Button("MNU", button_sz)) {
 		m_mfd->ProcessButton(14, PANEL_MOUSE_LBDOWN);
 	}
 	ImGui::EndChild();

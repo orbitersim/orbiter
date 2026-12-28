@@ -902,9 +902,9 @@ void DlgInfo::OnDraw() {
         {
             ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x/2, 20));
 
-            ImGui::Button("Focus Vessel");
+            ImGuiEx::Button("Focus Vessel");
             ImGui::SameLine();
-            ImGui::Button("Camera Target");
+            ImGuiEx::Button("Camera Target");
             DrawTree();
         }
         ImGui::EndChild();

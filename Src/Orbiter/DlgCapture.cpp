@@ -30,7 +30,7 @@ void DlgCapture::OnDraw() {
 		ImGui::SameLine();
 		ImGui::InputText("##File", prm.ImageFile, 128);
 	}
-	if(ImGui::Button("Take snapshot")) {
+	if(ImGuiEx::Button("Take snapshot")) {
 		oapi::GraphicsClient *gclient = g_pOrbiter->GetGraphicsClient();
 		if (prm.ImageTgt) {
 			oapi::ImageFileFormat fmt = (oapi::ImageFileFormat)prm.ImageFormat;
@@ -48,9 +48,9 @@ void DlgCapture::OnDraw() {
 	ImGui::InputInt("Skip frames", &prm.SequenceSkip);
 
 	if (g_pOrbiter->IsCapturingFrames()) {
-		if(ImGui::Button("Stop recording"))
+		if(ImGuiEx::Button("Stop recording"))
 			g_pOrbiter->StopCaptureFrames();
-	} else if (ImGui::Button("Start recording")) {
+	} else if (ImGuiEx::Button("Start recording")) {
 		g_pOrbiter->StartCaptureFrames();
 	}
 
@@ -61,7 +61,7 @@ void DlgCapture::OnDraw() {
 	ImGui::SliderInt("Image quality", &prm.ImageQuality, 1, 10);
 	ImGui::EndDisabled();
 
-	if(ImGui::Button("Reset"))
+	if(ImGuiEx::Button("Reset"))
 		g_pOrbiter->Cfg()->SetDefaults_Capture();
 }
 
