@@ -53,7 +53,6 @@ jobs:
     - uses: actions/download-artifact@v8
 
     - name: Re-arrange artifacts
-      shell: cmd
       run: |
         find .
         mv -v Orbiter-${{matrix.architecture}}\Orbiter.zip Orbiter-${{matrix.architecture}}.zip
