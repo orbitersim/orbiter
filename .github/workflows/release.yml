@@ -43,19 +43,21 @@ jobs:
       uses: actions/checkout@v7
       with:
         fetch-depth: '0'
+        path: ./repo
 
     - name: Get previous tag as baseline release version
       id: tags
       run: |
         git fetch -a
         echo "BASELINE=$(git tag --sort "-committerdate" | cut -d$'\n' -f2)" >> $GITHUB_OUTPUT
+      working-directory: ./repo
 
     - uses: actions/download-artifact@v8
 
     - name: Re-arrange artifacts
       run: |
         find .
-        mv -v Orbiter-${{matrix.architecture}}\Orbiter.zip Orbiter-${{matrix.architecture}}.zip
+        mv -v Orbiter-${{matrix.architecture}}/Orbiter.zip Orbiter-${{matrix.architecture}}.zip
 
     - name: Setup Rclone
       uses: AnimMouse/setup-rclone@v1
