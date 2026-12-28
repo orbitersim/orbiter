@@ -49,7 +49,7 @@ jobs:
       id: tags
       run: |
         git fetch -a
-        echo "BASELINE=$(git tag --sort "-committerdate" | cut -d$'\n' -f2)" >> $GITHUB_OUTPUT
+        echo "BASELINE=$(git tag --sort "-committerdate" | grep -P '^[\d]{4}$')" >> $GITHUB_OUTPUT
       working-directory: ./repo
 
     - uses: actions/download-artifact@v8
@@ -96,8 +96,8 @@ jobs:
 
     - name: Extract ${{ steps.tags.outputs.BASELINE }} texture directories
       run: |
-        move baseline-temp\textures orbiter
-        move baseline-temp\textures2 orbiter
+        mv -v baseline-temp/textures orbiter
+        mv -v baseline-temp/textures2 orbiter
 
     - name: Overlay build
       run: unzip -o Orbiter-${{matrix.architecture}}.zip -d orbiter
