@@ -72,10 +72,10 @@ jobs:
     - run: mkdir orbiter
 
     - name: Unpack textures
-      run: unzip Orbiter-textures.zip -d orbiter
+      run: 7z x Orbiter-textures.zip -o orbiter
 
     - name: Overlay build
-      run: unzip -o Orbiter-${{matrix.architecture}}/Orbiter.zip -d orbiter
+      run: 7z x Orbiter-${{matrix.architecture}}/Orbiter.zip -aoa -o orbiter
 
     - run: dir orbiter
 
