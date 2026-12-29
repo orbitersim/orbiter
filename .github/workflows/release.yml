@@ -95,8 +95,8 @@ jobs:
 
     - name: Extract ${{ steps.tags.outputs.BASELINE }} texture directories
       run: |
-        mv -v baseline-temp/textures orbiter
-        mv -v baseline-temp/textures2 orbiter
+        mv -v baseline-temp/Textures orbiter
+        mv -v baseline-temp/Textures2 orbiter
 
     - name: Overlay build
       run: unzip -o Orbiter-${{matrix.architecture}}.zip -d orbiter
