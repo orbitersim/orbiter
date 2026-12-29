@@ -36,6 +36,7 @@ jobs:
       actions: read
       contents: write
     strategy:
+      fail-fast: false
       matrix:
         architecture: [x64, x86]
     steps:
