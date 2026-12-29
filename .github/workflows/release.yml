@@ -78,21 +78,20 @@ jobs:
       id: cache-baseline
       name: Cache Baseline
       with:
-        path: ./Orbiter${{ steps.tags.outputs.BASELINE }}.zip
-        key: ${{ runner.os }}-baseline-orbiter${{ steps.tags.outputs.BASELINE }}
+        path: ./Orbiter-${{ steps.tags.outputs.BASELINE }}.zip
+        key: ${{ runner.os }}-baseline-orbiter-${{ steps.tags.outputs.BASELINE }}
         save-always: true
 
     # TODO: 2024 is the current expected baseline, which had no x64 release, this needs amending post-26 to pull the baseline of the appropriate architecture
     - name: Download baseline
       if: steps.cache-baseline.outputs.cache-hit != 'true'
-      run: curl --silent -O https://cdn.openorbiter.space/orbiter-releases/Orbiter${{ steps.tags.outputs.BASELINE }}.zip
+      run: curl --silent -O https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ steps.tags.outputs.BASELINE }}.zip
 
-    - run: dir
     - run: mkdir baseline-temp
     - run: mkdir orbiter
 
     - name: Unpack baseline
-      run: unzip Orbiter${{ steps.tags.outputs.BASELINE }}.zip -d baseline-temp
+      run: unzip Orbiter-${{ steps.tags.outputs.BASELINE }}.zip -d baseline-temp
 
     - name: Extract ${{ steps.tags.outputs.BASELINE }} texture directories
       run: |
@@ -102,7 +101,7 @@ jobs:
     - name: Overlay build
       run: unzip -o Orbiter-${{matrix.architecture}}.zip -d orbiter
 
-    - run: dir orbiter
+    - run: ls orbiter
 
     - name: Create package
       working-directory: orbiter
