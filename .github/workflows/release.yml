@@ -31,29 +31,15 @@ jobs:
   package:
     name: Package
     needs: [build]
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     permissions:
       actions: read
       contents: write
     strategy:
+      fail-fast: false
       matrix:
         architecture: [x64, x86]
     steps:
-    - run: sudo apt-get update && sudo apt-get -y dist-upgrade
-
-    - name: Fetch repository tags
-      uses: actions/checkout@v7
-      with:
-        fetch-depth: '0'
-        path: ./repo
-
-    - name: Get previous tag as baseline release version
-      id: tags
-      run: |
-        git fetch -a
-        echo "BASELINE=$(git tag --sort "-committerdate" | grep -P '^[\d]{4}$')" >> $GITHUB_OUTPUT
-      working-directory: ./repo
-
     - uses: actions/download-artifact@v8
 
     - name: Re-arrange artifacts
@@ -77,33 +63,26 @@ jobs:
         disable_base64: true
 
     - uses: actions/cache@v4
-      id: cache-baseline
-      name: Cache Baseline
+      id: cache-textures
+      name: Cache Texture Package
       with:
-        path: ./Orbiter-${{ steps.tags.outputs.BASELINE }}.zip
-        key: ${{ runner.os }}-baseline-orbiter-${{ steps.tags.outputs.BASELINE }}
+        path: ./Orbiter-textures.zip
+        key: ${{ runner.os }}-orbiter-textures
         save-always: true
 
-    # TODO: 2024 is the current expected baseline, which had no x64 release, this needs amending post-26 to pull the baseline of the appropriate architecture
-    - name: Download baseline
-      if: steps.cache-baseline.outputs.cache-hit != 'true'
-      run: curl --silent -O https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ steps.tags.outputs.BASELINE }}.zip
+    - name: Download textures
+      if: steps.cache-textures.outputs.cache-hit != 'true'
+      run: curl --silent -O https://cdn.openorbiter.space/orbiter-releases/Orbiter-textures.zip
 
-    - run: mkdir baseline-temp
     - run: mkdir orbiter
 
-    - name: Unpack baseline
-      run: unzip Orbiter-${{ steps.tags.outputs.BASELINE }}.zip -d baseline-temp
-
-    - name: Extract ${{ steps.tags.outputs.BASELINE }} texture directories
-      run: |
-        mv -v baseline-temp/Textures orbiter
-        mv -v baseline-temp/Textures2 orbiter
+    - name: Unpack textures
+      run: unzip Orbiter-textures.zip -d orbiter
 
     - name: Overlay build
       run: unzip -o Orbiter-${{matrix.architecture}}.zip -d orbiter
 
-    - run: ls orbiter
+    - run: dir orbiter
 
     - name: Create package
       working-directory: orbiter
