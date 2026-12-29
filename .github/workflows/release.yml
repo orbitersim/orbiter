@@ -42,11 +42,6 @@ jobs:
     steps:
     - uses: actions/download-artifact@v8
 
-    - name: Re-arrange artifacts
-      run: |
-        find .
-        mv -v Orbiter-${{matrix.architecture}}/Orbiter.zip Orbiter-${{matrix.architecture}}.zip
-
     - name: Setup Rclone
       uses: AnimMouse/setup-rclone@v1
       with:
@@ -80,7 +75,7 @@ jobs:
       run: unzip Orbiter-textures.zip -d orbiter
 
     - name: Overlay build
-      run: unzip -o Orbiter-${{matrix.architecture}}.zip -d orbiter
+      run: unzip -o Orbiter-${{matrix.architecture}}/Orbiter.zip -d orbiter
 
     - run: dir orbiter
 
