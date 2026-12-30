@@ -98,38 +98,38 @@ void DlgPlaybackEditor::OnDraw() {
         ImGui::EndTable();
     }
 
-	ImGui::SeparatorText("Insert event");
-	if(ImGui::Button("NOTE")) {
+	ImGuiEx::SeparatorText("Insert event");
+	if(ImGuiEx::Button("NOTE")) {
 		InsertEvent(new NoteEvent (td.SimT0, "New note"));
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("NOTEOFF")) {
+	if(ImGuiEx::Button("NOTEOFF")) {
 		InsertEvent(new NoteoffEvent (td.SimT0));
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("NOTEPOS")) {
+	if(ImGuiEx::Button("NOTEPOS")) {
 		InsertEvent(new NoteposEvent (td.SimT0, 0.1,0.1,0.9,0.9));
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("NOTECOL")) {
+	if(ImGuiEx::Button("NOTECOL")) {
 		InsertEvent(new NotecolEvent (td.SimT0, 1.0, 1.0, 1.0));
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("NOTESIZE")) {
+	if(ImGuiEx::Button("NOTESIZE")) {
 		InsertEvent(new NotesizeEvent (td.SimT0, 1.0));
 	}
-	if(ImGui::Button("TACC")) {
+	if(ImGuiEx::Button("TACC")) {
 		InsertEvent(new TaccEvent (td.SimT0, 1.0, 0.0));
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("CAMERA")) {
+	if(ImGuiEx::Button("CAMERA")) {
 		InsertEvent(new CameraEvent (td.SimT0));
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("<Other>")) {
+	if(ImGuiEx::Button("<Other>")) {
 		InsertEvent(new GenericEvent (td.SimT0, "<TAG>", ""));
 	}
-	if(ImGui::Button("Delete")) {
+	if(ImGuiEx::Button("Delete")) {
 		DeleteSelectedEvent();
 	}
 	ImGui::EndChild();
@@ -139,7 +139,7 @@ void DlgPlaybackEditor::OnDraw() {
 	ImGui::BeginChild("ChildRT", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y - 40), true, window_flags);
 	if(m_SelectedEvent) {
 		m_SelectedEvent->DrawEdit();
-		if(ImGui::Button("Apply")) {
+		if(ImGuiEx::Button("Apply")) {
 			m_SelectedEvent->ApplyChanges();
 			m_Events.sort(CompareEvents);
 		}
@@ -147,11 +147,11 @@ void DlgPlaybackEditor::OnDraw() {
 	}
 	ImGui::EndChild();
 	ImGui::BeginChild("ChildRB", ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y), true, window_flags);
-	if(ImGui::Button("Commit changes")) {
+	if(ImGuiEx::Button("Commit changes")) {
 		SaveEventFile();
 	}
 	ImGui::SameLine();
-	if(ImGui::Button("Discard uncommited changes")) {
+	if(ImGuiEx::Button("Discard uncommited changes")) {
 		ClearEvents();
 		ScanEventFile();
 	}
@@ -503,7 +503,7 @@ void CameraEvent::DrawEdit() {
 			cm->GetDescr (descr, 256);
 			char cbuf[280];
 			sprintf(cbuf, "%d (%s)", i, descr);
-			if(ImGui::Button(cbuf)) {
+			if(ImGuiEx::Button(cbuf)) {
 				SetPreset(i, true);
 			}
 		}
@@ -514,7 +514,7 @@ void CameraEvent::DrawEdit() {
 	char cbuf[256];
 	cm->Store (cbuf);
 	ImGui::SameLine();
-	if(ImGui::Button(cbuf)) {
+	if(ImGuiEx::Button(cbuf)) {
 		SetInlineMode (cbuf, true);
 	}
 }

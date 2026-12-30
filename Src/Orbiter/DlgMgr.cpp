@@ -15,6 +15,7 @@
 #include "imgui_extras.h"
 #include "imgui_impl_win32.h"
 #include "implot.h"
+#include "DlgTheme.h"
 #include "IconsFontAwesome6.h"
 #include <chrono>
 #include <algorithm>
@@ -419,102 +420,6 @@ DWORD WINAPI DlgThreadProc (void *data)
 
 DLLEXPORT ImGuiContext* GImGui = NULL;
 DLLEXPORT ImPlotContext* GImPlot = NULL;
-static void ApplyGlowTheme(const ImVec4& accent)
-{
-    ImGuiStyle& style = ImGui::GetStyle();
-    ImVec4* colors = style.Colors;
-
-    // Base backgrounds
-    const ImVec4 bgDark   = ImVec4(0.02f, 0.03f, 0.05f, 1.0f);
-    const ImVec4 bgMed    = ImVec4(0.07f, 0.08f, 0.12f, 1.0f);
-
-    // Glow layers
-    ImVec4 glowSoft   = ImVec4(accent.x, accent.y, accent.z, 0.20f);
-    ImVec4 glowMedium = ImVec4(accent.x, accent.y, accent.z, 0.35f);
-    ImVec4 glowStrong = ImVec4(accent.x * 1.2f, accent.y * 1.2f, accent.z * 1.2f, 1.0f);
-    ImVec4 title = ImVec4(accent.x * 0.2f, accent.y * 0.2f, accent.z * 0.2f, 1.0f);
-    ImVec4 titleActive = ImVec4(accent.x * 0.35f, accent.y * 0.35f, accent.z * 0.35f, 1.0f);
-
-    // Neon text: bright foreground + soft glow shadow
-    colors[ImGuiCol_Text]         = ImVec4(1, 1, 1, 1);
-    colors[ImGuiCol_TextDisabled] = ImVec4(0.4f, 0.4f, 0.44f, 1);
-
-    // Window backgrounds
-    colors[ImGuiCol_WindowBg] = bgDark;
-    colors[ImGuiCol_ChildBg]  = bgDark;
-    colors[ImGuiCol_PopupBg]  = bgMed;
-
-    // Glow-ish borders
-    colors[ImGuiCol_Border]       = glowMedium;
-    colors[ImGuiCol_BorderShadow] = ImVec4(0,0,0,0);
-
-    // Frames (inputs, checkboxes, sliders)
-    colors[ImGuiCol_FrameBg]        = bgMed;
-    colors[ImGuiCol_FrameBgHovered] = glowSoft;
-    colors[ImGuiCol_FrameBgActive]  = glowMedium;
-
-    // Buttons
-    colors[ImGuiCol_Button]        = glowSoft;
-    colors[ImGuiCol_ButtonHovered] = glowMedium;
-    colors[ImGuiCol_ButtonActive]  = glowStrong;
-
-    // Headers (collapsing header, tree node)
-    colors[ImGuiCol_Header]        = glowSoft;
-    colors[ImGuiCol_HeaderHovered] = glowMedium;
-    colors[ImGuiCol_HeaderActive]  = glowStrong;
-
-    // Checkmark & sliders use bright neon
-    colors[ImGuiCol_CheckMark]       = glowStrong;
-    colors[ImGuiCol_SliderGrab]      = glowMedium;
-    colors[ImGuiCol_SliderGrabActive]= glowStrong;
-
-    // Scrollbar
-    colors[ImGuiCol_ScrollbarBg]          = bgDark;
-    colors[ImGuiCol_ScrollbarGrab]        = glowSoft;
-    colors[ImGuiCol_ScrollbarGrabHovered] = glowMedium;
-    colors[ImGuiCol_ScrollbarGrabActive]  = glowStrong;
-
-    // Separators: bright neon lines
-    colors[ImGuiCol_Separator]        = glowMedium;
-    colors[ImGuiCol_SeparatorHovered] = glowStrong;
-    colors[ImGuiCol_SeparatorActive]  = glowStrong;
-
-    // Title bar
-    colors[ImGuiCol_TitleBg]          = title;
-    colors[ImGuiCol_TitleBgActive]    = titleActive;
-    colors[ImGuiCol_TitleBgCollapsed] = bgDark;
-
-    // Resize grip
-    colors[ImGuiCol_ResizeGrip]        = glowSoft;
-    colors[ImGuiCol_ResizeGripHovered] = glowMedium;
-    colors[ImGuiCol_ResizeGripActive]  = glowStrong;
-
-    // Tabs
-    colors[ImGuiCol_Tab]                = glowSoft;
-    colors[ImGuiCol_TabHovered]         = glowMedium;
-    colors[ImGuiCol_TabActive]          = glowMedium;
-    colors[ImGuiCol_TabUnfocused]       = ImVec4(glowSoft.x, glowSoft.y, glowSoft.z, 0.5f);
-    colors[ImGuiCol_TabUnfocusedActive] = glowMedium;
-
-    style.FrameRounding = 6;
-    style.GrabRounding  = 4;
-    style.WindowRounding = 4;
-
-    style.FrameBorderSize = 1.0f;
-    style.ChildBorderSize = 1.0f;
-    style.WindowBorderSize = 1.0f;
-}
-
-static void ImGuiSetStyle()
-{
-    ImVec4 green = ImVec4(0.0f, 1.0f, 0.0f, 1.0f);
-    ApplyGlowTheme(green);
-
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowMenuButtonPosition = ImGuiDir_Right;
-
-    style.Colors[ImGuiCol_Separator] = style.Colors[ImGuiCol_Button];
-}
 
 void DialogManager::InitImGui()
 {
@@ -533,7 +438,8 @@ void DialogManager::InitImGui()
 	//io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
 	//io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 
-	ImGuiSetStyle();
+	InitTheme();
+	::LoadTheme(g_pOrbiter->Cfg()->CfgUIPrm.theme.c_str());
 
 	ImFontConfig icons_config;
 	icons_config.MergeMode = true;
@@ -556,6 +462,7 @@ void DialogManager::ShutdownImGui()
 {
 	if(!gc) return;
 
+	ExitTheme();
 	gc->clbkImGuiShutdown();
 	ImGui_ImplWin32_Shutdown();
 	ImPlot::DestroyContext();
@@ -598,6 +505,11 @@ void DialogManager::ImGuiNewFrame()
 	}
 
 	ImGui::EndFrame();
+
+	if(newTheme) {
+		::LoadTheme(newTheme->c_str());
+		newTheme.reset();
+	}
 }
 
 ImFont *DialogManager::GetFont(ImGuiFont f)
@@ -614,7 +526,7 @@ ImFont *DialogManager::GetFont(ImGuiFont f)
 void DialogManager::SetMainColor(COLORREF col)
 {
     ImVec4 color = ImVec4((col & 0xff) / 255.0f, ((col >> 8) & 0xff) / 255.0f, (col >> 16)/255.0f, 1.0f);
-    ApplyGlowTheme(color);
+    SetThemeColor(color);
 }
 
 void DialogManager::RegisterAnnotation(oapi::ScreenAnnotation *an)

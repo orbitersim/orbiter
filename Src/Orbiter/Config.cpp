@@ -217,7 +217,8 @@ CFG_UIPRM CfgUIPrm_default = {
 	10,         // MenuScrollspeed (1-20)
 	0,          // SelVesselTab: tab to open in vessel selection dialog
 	4,          // SelVesselRange "nearby" range for vessel selection dialog (100km)
-	false       // bSelVesselFlat (no flat assemblies) in vessel selection dialog)
+	false,      // bSelVesselFlat (no flat assemblies) in vessel selection dialog)
+	"Default",  // ImGui theme
 };
 
 CFG_DEMOPRM CfgDemoPrm_default = {
@@ -748,6 +749,8 @@ bool Config::Read(std::istream &is)
 	GetInt (is, "SelVesselTab", CfgUIPrm.SelVesselTab);
 	GetInt (is, "SelVesselRange", CfgUIPrm.SelVesselRange);
 	GetBool (is, "SelVesselFlat", CfgUIPrm.bSelVesselFlat);
+	if (GetString (is, "Theme", cbuf, sizeof(cbuf)))
+		CfgUIPrm.theme = cbuf;
 
 	// demo parameters
 	GetBool (is, "DemoMode", CfgDemoPrm.bDemo);
@@ -1312,6 +1315,8 @@ bool Config::Write(std::ostream &os) const
 			os << "SelVesselRange = " << CfgUIPrm.SelVesselRange << '\n';
 		if (CfgUIPrm.bSelVesselFlat != CfgUIPrm_default.bSelVesselFlat || bEchoAll)
 			os << "SelVesselFlat = " << BoolStr (CfgUIPrm.bSelVesselFlat) << '\n';
+		if (CfgUIPrm.theme != CfgUIPrm_default.theme || bEchoAll)
+			os << "Theme = " << CfgUIPrm.theme << '\n';
 	}
 
 	if (memcmp (&CfgDemoPrm, &CfgDemoPrm_default, sizeof(CFG_DEMOPRM)) || bEchoAll) {

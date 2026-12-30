@@ -8,8 +8,8 @@
 #include "Orbiter.h"
 #include "Psys.h"
 #include "Celbody.h"
-#include "Psys.h"
 #include "imgui.h"
+#include "imgui_extras.h"
 #include "IconsFontAwesome6.h"
 #include "DlgInfo.h"
 
@@ -316,17 +316,16 @@ void DlgMap::DrawMenu() {
         int df = vectormap->GetDisplayFlags();
 		int olddf = df;
 
-        ImGui::Text("Vessels");
+        ImGuiEx::SeparatorText("Vessels");
         int vesselmode = (df & DISP_VESSEL ? df & DISP_FOCUSONLY ? 1:0:2);
         ImGui::RadioButton("All", &vesselmode, 0); ImGui::SameLine();
         ImGui::RadioButton("Focus Only", &vesselmode, 1); ImGui::SameLine();
         ImGui::RadioButton("None", &vesselmode, 2);
-        ImGui::Separator();
         int vmode = (vesselmode==1 ? DISP_VESSEL | DISP_FOCUSONLY : vesselmode==2 ? 0 : DISP_VESSEL);
         df &= ~(DISP_VESSEL | DISP_FOCUSONLY);
         df |= vmode;
 
-        ImGui::Text("Orbit Display");
+        ImGuiEx::SeparatorText("Orbit Display");
         if (ImGui::BeginTable("table orbit display", 2, ImGuiTableFlags_SizingStretchSame)) {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
@@ -347,9 +346,8 @@ void DlgMap::DrawMenu() {
             ImGui::CheckboxFlags("Horizon Line", &df, DISP_HORIZONLINE); 
             ImGui::EndTable();
         }
-        ImGui::Separator();
 
-        ImGui::Text("Terminator");
+        ImGuiEx::SeparatorText("Terminator");
         if (ImGui::BeginTable("table1", 2, ImGuiTableFlags_SizingStretchSame)) {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
@@ -358,9 +356,8 @@ void DlgMap::DrawMenu() {
             ImGui::CheckboxFlags("Shaded", &df, DISP_TERMINATOR_SHADE);
             ImGui::EndTable();
         }
-        ImGui::Separator();
 
-        ImGui::Text("Surface Markers");
+        ImGuiEx::SeparatorText("Surface Markers");
         if (ImGui::BeginTable("table2", 2, ImGuiTableFlags_SizingStretchSame)) {
 
             ImGui::TableNextRow();
@@ -383,9 +380,8 @@ void DlgMap::DrawMenu() {
 
             ImGui::EndTable();
         }
-        ImGui::Separator();
 
-        ImGui::Text("Other");
+        ImGuiEx::SeparatorText("Other");
         ImGui::CheckboxFlags("Natural Satellites", &df, DISP_MOON);
 
         ImGui::EndAnimatedCombo();
@@ -401,7 +397,7 @@ void DlgMap::DrawMenu() {
 
 	ImGui::SameLine();
 
-	if(ImGui::Button(ICON_FA_FILTER)) {
+	if(ImGuiEx::Button(ICON_FA_FILTER)) {
         ImGui::OpenPopup("dlgmap_search_filter");
 	}
     ImVec2 btn_pos = ImGui::GetItemRectMin();
@@ -411,8 +407,7 @@ void DlgMap::DrawMenu() {
 
     if (ImGui::BeginAnimatedPopup("dlgmap_search_filter"))
     {
-        ImGui::Text(ICON_FA_FILTER " Search filter");
-        ImGui::Separator();
+        ImGuiEx::SeparatorText(ICON_FA_FILTER " Search filter");
 		
 		ImGui::CheckboxFlags("Moons", &selectionfilter, DISP_MOON);
 		ImGui::CheckboxFlags("Vessels", &selectionfilter, DISP_VESSEL);
@@ -429,14 +424,14 @@ void DlgMap::DrawMenu() {
 		SetSelection(searchbuf);
 	}
 	ImGui::SameLine();
-	if(ImGui::Button(ICON_FA_MAGNIFYING_GLASS)) {
+	if(ImGuiEx::Button(ICON_FA_MAGNIFYING_GLASS)) {
 		SetSelection(searchbuf);
 	}
 	ImGui::SetItemTooltip("Search object");
 
 	ImGui::BeginDisabled(!enableInfo);
 	ImGui::SameLine();
-	if(ImGui::Button(ICON_FA_CIRCLE_INFO)) {
+	if(ImGuiEx::Button(ICON_FA_CIRCLE_INFO)) {
 		VectorMap::OBJTYPE obj = vectormap->GetSelection ();
 		if (obj.type == DISP_BASE || obj.type == DISP_VESSEL || obj.type == DISP_MOON) {
 			DlgInfo *pInfo = g_pOrbiter->DlgMgr()->EnsureEntry<DlgInfo> ();

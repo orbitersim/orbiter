@@ -62,13 +62,13 @@ AtlantisDialog::AtlantisDialog(Atlantis *atlantis):ImGuiDialog("Atlantis Control
 
 void AtlantisDialog::OnDraw()
 {
-	if(ImGui::Button("Ascent Autopilot")) {
+	if(ImGuiEx::Button("Ascent Autopilot")) {
 		oapiOpenDialog(m_atlantis->AscentAutopilot());
 	}
-	if(ImGui::Button("Payload Door Operation")) {
+	if(ImGuiEx::Button("Payload Door Operation")) {
 		oapiOpenDialog(m_atlantis->plop);
 	}
-	if(ImGui::Button("RMS Operation")) {
+	if(ImGuiEx::Button("RMS Operation")) {
 		m_atlantis->OpenRMSDlg();
 	}
 }
@@ -87,40 +87,40 @@ void RMSDialog::OnDraw()
 		oapiSetShowGrapplePoints (show);
 	}
 
-	ImGui::SeparatorText("Wrist");
+	ImGuiEx::SeparatorText("Wrist");
 	ImVec2 sz = ImGui::CalcTextSize(ICON_FA_ARROW_ROTATE_RIGHT) * 2.0f;
 
-	ImGui::Button(ICON_FA_ARROW_ROTATE_RIGHT"##Wrist", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_ROTATE_RIGHT"##Wrist", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_wr = min (1.0, m_atlantis->arm_wr + dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_wr, m_atlantis->arm_wr);
 	}
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_UP"##Wrist", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_UP"##Wrist", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_wp = min (1.0, m_atlantis->arm_wp + dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_wp, m_atlantis->arm_wp);
 	}
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_ROTATE_LEFT"##Wrist", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_ROTATE_LEFT"##Wrist", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_wr = max (0.0, m_atlantis->arm_wr - dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_wr, m_atlantis->arm_wr);
 	}
 
-	ImGui::Button(ICON_FA_ARROW_LEFT"##Wrist", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_LEFT"##Wrist", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_wy = min (1.0, m_atlantis->arm_wy + dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_wy, m_atlantis->arm_wy);
 	}
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_DOWN"##Wrist", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_DOWN"##Wrist", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_wp = max (0.0, m_atlantis->arm_wp - dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_wp, m_atlantis->arm_wp);
 	}
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_RIGHT"##Wrist", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_RIGHT"##Wrist", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_wy = max (0.0, m_atlantis->arm_wy - dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_wy, m_atlantis->arm_wy);
@@ -128,55 +128,55 @@ void RMSDialog::OnDraw()
 
 
 
-	ImGui::SeparatorText("Elbow");
+	ImGuiEx::SeparatorText("Elbow");
 	// up/down
 	ImGui::Dummy(sz);
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_UP"##Elbow", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_UP"##Elbow", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_ep = max (0.0, m_atlantis->arm_ep - dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_ep, m_atlantis->arm_ep);
 	}
 	ImGui::Dummy(sz);
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_DOWN"##Elbow", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_DOWN"##Elbow", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_ep = min (1.0, m_atlantis->arm_ep + dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_ep, m_atlantis->arm_ep);
 	}
 
 
-	ImGui::SeparatorText("Shoulder");
+	ImGuiEx::SeparatorText("Shoulder");
 
 	ImGui::Dummy(sz);
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_UP"##Shoulder", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_UP"##Shoulder", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_sp = min (1.0, m_atlantis->arm_sp + dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_sp, m_atlantis->arm_sp);
 	}
 
-	ImGui::Button(ICON_FA_ARROW_LEFT"##Shoulder", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_LEFT"##Shoulder", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_sy = min (1.0, m_atlantis->arm_sy + dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_sy, m_atlantis->arm_sy);
 	}
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_DOWN"##Shoulder", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_DOWN"##Shoulder", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_sp = max (0.0, m_atlantis->arm_sp - dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_sp, m_atlantis->arm_sp);
 	}
 	ImGui::SameLine();
-	ImGui::Button(ICON_FA_ARROW_RIGHT"##Shoulder", sz);
+	ImGuiEx::Button(ICON_FA_ARROW_RIGHT"##Shoulder", sz);
 	if(ImGui::IsItemActive()) {
 		m_atlantis->arm_sy = max (0.0, m_atlantis->arm_sy - dt*ARM_OPERATING_SPEED);
 		m_atlantis->SetAnimationArm (m_atlantis->anim_arm_sy, m_atlantis->arm_sy);
 	}
 
-	ImGui::SeparatorText("RMS");
+	ImGuiEx::SeparatorText("RMS");
 	ImGui::BeginDisabled(m_atlantis->SatGrappled());
-	if(ImGui::Button("Stow")) {
+	if(ImGuiEx::Button("Stow")) {
 		if (m_atlantis->center_arm = !m_atlantis->center_arm) {
 			m_atlantis->center_arm_t = oapiGetSimTime();
 		}
@@ -184,14 +184,14 @@ void RMSDialog::OnDraw()
 	ImGui::EndDisabled();
 	ImGui::SameLine();
 	ImGui::BeginDisabled(m_atlantis->center_arm);
-	if(ImGui::Button(m_atlantis->SatGrappled() ? "Release" : "Grapple")) {
+	if(ImGuiEx::Button(m_atlantis->SatGrappled() ? "Release" : "Grapple")) {
 		m_atlantis->ToggleGrapple();
 	}
 	ImGui::EndDisabled();
 
-	ImGui::SeparatorText("Payload");
+	ImGuiEx::SeparatorText("Payload");
 	ImGui::BeginDisabled(!m_atlantis->SatStowed() && !m_atlantis->CanArrest());
-	if(ImGui::Button(m_atlantis->SatStowed() ? "Purge" : "Arrest")) {
+	if(ImGuiEx::Button(m_atlantis->SatStowed() ? "Purge" : "Arrest")) {
 		m_atlantis->ToggleArrest();
 	}
 	ImGui::EndDisabled();

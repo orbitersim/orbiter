@@ -151,8 +151,8 @@ public:
 			
 			ImGui::SameLine();
 			ImGui::BeginChild("##LuaTermCommands");
-				ImGui::SeparatorText("Execution");
-				if(ImGui::Button(ICON_FA_PLAY)) {
+				ImGuiEx::SeparatorText("Execution");
+				if(ImGuiEx::Button(ICON_FA_PLAY)) {
 					ExecuteCommandBuffer();
 				}
 				ImGui::SetItemTooltip("Execute the command buffer");
@@ -163,20 +163,20 @@ public:
 									  "Otherwise, you can enter multiple lines at once and execute\n"
 									  "them with Ctrl-Enter or the " ICON_FA_PLAY " button");
 
-				ImGui::SeparatorText("History");
-				if(ImGui::Button(ICON_FA_ARROW_UP)) {
+				ImGuiEx::SeparatorText("History");
+				if(ImGuiEx::Button(ICON_FA_ARROW_UP)) {
 					HistoryPrev();
 				}
 				ImGui::SetItemTooltip("Previous command");
 
 				ImGui::SameLine();
-				if(ImGui::Button(ICON_FA_ARROW_DOWN)) {
+				if(ImGuiEx::Button(ICON_FA_ARROW_DOWN)) {
 					HistoryNext();
 				}
 				ImGui::SetItemTooltip("Next command");
 
 				ImGui::SameLine();
-				if(ImGui::Button(ICON_FA_TRASH)) {
+				if(ImGuiEx::Button(ICON_FA_TRASH)) {
 					HistoryClear();
 				}
 				ImGui::SetItemTooltip("Clear history");

@@ -297,7 +297,7 @@ namespace oapi {
 
 			// reset
 			ImGui::SameLine();
-			if(ImGui::Button(ICON_FA_ERASER " Reset")) {
+			if(ImGuiEx::Button(ICON_FA_ERASER " Reset")) {
 				ResetData();
 			}
 
@@ -320,7 +320,7 @@ namespace oapi {
 			}
 
 			ImGui::SameLine();
-			if(ImGui::Button(m_bLogging ? ICON_FA_STOP " Stop" : ICON_FA_PLAY " Start")) {
+			if(ImGuiEx::Button(m_bLogging ? ICON_FA_STOP " Stop" : ICON_FA_PLAY " Start")) {
 				m_bLogging = !m_bLogging;
 			}
 			

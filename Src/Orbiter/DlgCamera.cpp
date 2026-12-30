@@ -52,7 +52,7 @@ void DlgCamera::DrawMode()
 	const char *curr_mode = (extcam ? extmode == CAMERA_GROUNDOBSERVER ? mode_label[2] : mode_label[1] : mode_label[0]);
 
 	ImGui::PushID("mode");
-	ImGui::SeparatorText("Camera mode");
+	ImGuiEx::SeparatorText("Camera mode");
 	if (BeginWideCombo("##mode", curr_mode, ImGuiComboFlags_HeightSmall)) {
 		bool is_selected = false;
 		if (ImGui::Selectable("Cockpit", is_selected))
@@ -84,7 +84,7 @@ void DlgCamera::DrawCockpitMode()
 	Spacer();
 
 	ImGui::PushID("mode");
-	ImGui::SeparatorText("Cockpit view");
+	ImGuiEx::SeparatorText("Cockpit view");
 	const char* cockpit_mode_label[] = { "Glass cockpit", "Panel view", "Virtual cockpit" };
 	IntCamMode mode = g_camera->GetIntMode();
 	if (BeginWideCombo("##cockpit_mode", cockpit_mode_label[mode - CAMERA_GENERICCOCKPIT], ImGuiComboFlags_HeightSmall)) {
@@ -104,7 +104,7 @@ void DlgCamera::DrawCockpitMode()
 		float ctrlw = std::max(ImGui::GetContentRegionAvail().x * 0.5f - 5.0f, 75.0f);
 		if (ImGui::BeginChild("ChildL", ImVec2(ctrlw, 0))) {
 			ImGui::PushID("switch_panel");
-			ImGui::SeparatorText("Switch panel");
+			ImGuiEx::SeparatorText("Switch panel");
 
 			bool has_neighbour[4] = { false, false, false, false };
 			Panel2D* panel = g_pane->GetPanel2D();
@@ -150,7 +150,7 @@ void DlgCamera::DrawCockpitMode()
 
 		if (ImGui::BeginChild("ChildR", ImVec2(ctrlw, 0))) {
 			ImGui::PushID("scroll_panel");
-			ImGui::SeparatorText("Scroll panel");
+			ImGuiEx::SeparatorText("Scroll panel");
 			ImVec2 cnt(ImGui::GetContentRegionAvail().x / 2 - 10, 50);
 			ImGui::SetCursorPos(ImVec2(cnt.x, cnt.y - 25));
 			ImGui::ArrowButton("##up", ImGuiDir_Up);
@@ -179,7 +179,7 @@ void DlgCamera::DrawCockpitMode()
 void DlgCamera::DrawTrackMode()
 {
 	ImGui::PushID("track_target");
-	ImGui::SeparatorText("Tracking target");
+	ImGuiEx::SeparatorText("Tracking target");
 
 	const Body* target = g_camera->Target();
 
@@ -194,7 +194,7 @@ void DlgCamera::DrawTrackMode()
 
 
 	ImGui::PushID("track_frame");
-	ImGui::SeparatorText("Camera reference frame");
+	ImGuiEx::SeparatorText("Camera reference frame");
 
 	int mode = g_camera->GetExtMode();
 	int new_mode = mode;
@@ -265,7 +265,7 @@ void DlgCamera::DrawGroundMode()
 		return; // something went wrong
 
 	ImGui::PushID("ground_view");
-	ImGui::SeparatorText("Reference body");
+	ImGuiEx::SeparatorText("Reference body");
 
 	if (ObjectSelector("##ground_ref", ref, OBJ_CELBODY, SEL_NOCAT | SEL_ALLOPEN, ImGuiComboFlags_HeightRegular)) {
 		if (m_SelectedTarget && m_SelectedTarget != ref) {
@@ -278,7 +278,7 @@ void DlgCamera::DrawGroundMode()
 	Spacer();
 
 	ImGui::PushID("location");
-	ImGui::SeparatorText("Location");
+	ImGuiEx::SeparatorText("Location");
 
 	double lng, lat, alt;
 	g_camera->GroundObserverLocation(lng, lat, alt);
@@ -310,7 +310,7 @@ void DlgCamera::DrawGroundMode()
 	float button_w = std::min(100.0f, ImGui::GetContentRegionAvail().x);
 	ImVec2 button_sz(ImVec2(button_w, 20));
 	ImGui::BeginDisabled(!m_PosEdited);
-	if (ImGui::Button("Apply", button_sz)) {
+	if (ImGuiEx::Button("Apply", button_sz)) {
 		double deg_lng, deg_lat, _alt;
 		if (sscanf(longitude, "%lf", &deg_lng) == 1 &&
 			sscanf(latitude, "%lf", &deg_lat) == 1 &&
@@ -325,7 +325,7 @@ void DlgCamera::DrawGroundMode()
 
 
 	ImGui::PushID("tgt_lock");
-	ImGui::SeparatorText("View target");
+	ImGuiEx::SeparatorText("View target");
 
 	bool tgtlock = g_camera->GroundObserver_TargetLock();
 	if (ImGui::Checkbox("Lock view on target", &tgtlock))
@@ -364,7 +364,7 @@ void DlgCamera::DrawControl()
 	ImGui::PushID("ctrl_rot");
 	ImGuiWindowFlags window_flags = 0;  // ImGuiChildFlags_ResizeX;
 	ImGui::BeginChild("ChildL", ImVec2(ctrlw, 0), window_flags);
-	ImGui::SeparatorText(rot_is_tilt ? "Tilt" : "Rotate");
+	ImGuiEx::SeparatorText(rot_is_tilt ? "Tilt" : "Rotate");
 
 	ImGui::BeginDisabled(disable_rot);
 	ImVec2 cnt(ImGui::GetContentRegionAvail().x/2 - 10, 50);
@@ -396,7 +396,7 @@ void DlgCamera::DrawControl()
 	if (have_fwdbt) {
 		ImGui::BeginDisabled(g_camera->IsCockpitDefaultDir());
 		ImGui::SetCursorPos(ImVec2(cnt.x, cnt.y));
-		ImGui::Button("X", ImVec2(20, 20));
+		ImGuiEx::Button("X", ImVec2(20, 20));
 		if (ImGui::IsItemActive())
 			g_camera->ResetCockpitDir();
 		ImGui::EndDisabled();
@@ -406,7 +406,7 @@ void DlgCamera::DrawControl()
 	if (have_move) {
 		ImGui::SameLine();
 		ImGui::BeginChild("ChildR", ImVec2(ctrlw, 0), window_flags);
-		ImGui::SeparatorText("Move");
+		ImGuiEx::SeparatorText("Move");
 		ImVec2 cnt(std::max(ImGui::GetContentRegionAvail().x * 0.5f - 35.0f, 25.0f), 50);
 		ImGui::SetCursorPos(ImVec2(cnt.x, cnt.y - 25));
 		ImGui::ArrowButton("##up", ImGuiDir_Up);
@@ -425,11 +425,11 @@ void DlgCamera::DrawControl()
 		if (ImGui::IsItemActive())
 			g_camera->AddPhi(dt);
 		ImGui::SetCursorPos(ImVec2(cnt.x + 50, cnt.y - 25));
-		ImGui::Button("Up", ImVec2(40, 20));
+		ImGuiEx::Button("Up", ImVec2(40, 20));
 		if (ImGui::IsItemActive())
 			g_camera->ChangeDist(1.0 + dt);
 		ImGui::SetCursorPos(ImVec2(cnt.x + 50, cnt.y + 25));
-		ImGui::Button("Down", ImVec2(40, 20));
+		ImGuiEx::Button("Down", ImVec2(40, 20));
 		if (ImGui::IsItemActive())
 			g_camera->ChangeDist(1.0 / (1.0 + dt));
 		ImGui::EndChild();
@@ -438,7 +438,7 @@ void DlgCamera::DrawControl()
 
 		ImGui::SameLine();
 		ImGui::BeginChild("ChildR", ImVec2(ctrlw, 0), window_flags);
-		ImGui::SeparatorText("Move");
+		ImGuiEx::SeparatorText("Move");
 		ImVec2 cnt(ImGui::GetContentRegionAvail().x / 2 - 10, 50);
 
 		strcpy(distance, DistStr(g_camera->Distance()) + 1);
@@ -478,20 +478,20 @@ void DlgCamera::DrawControl()
 
 		ImGui::SameLine();
 		ImGui::BeginChild("ChildR", ImVec2(ctrlw, 0), window_flags);
-		ImGui::SeparatorText("Posture");
+		ImGuiEx::SeparatorText("Posture");
 		ImVec2 cnt(ImGui::GetContentRegionAvail().x / 2, 50);
 		ImVec2 size1(60, 20), size2(50, 20);
 		ImGui::SetCursorPos(ImVec2(cnt.x - 30, cnt.y - 25));
-		if (ImGui::Button("Forward", size1))
+		if (ImGuiEx::Button("Forward", size1))
 			g_focusobj->LeanCamera(1);
 		ImGui::SetCursorPos(ImVec2(cnt.x - 52.5, cnt.y));
-		if (ImGui::Button("Left", size2))
+		if (ImGuiEx::Button("Left", size2))
 			g_focusobj->LeanCamera(2);
 		ImGui::SetCursorPos(ImVec2(cnt.x + 2.5, cnt.y));
-		if (ImGui::Button("Right", size2))
+		if (ImGuiEx::Button("Right", size2))
 			g_focusobj->LeanCamera(3);
 		ImGui::SetCursorPos(ImVec2(cnt.x - 30, cnt.y + 25));
-		if (ImGui::Button("Default", size1))
+		if (ImGuiEx::Button("Default", size1))
 			g_focusobj->LeanCamera(0);
 
 		ImGui::EndChild();
@@ -500,7 +500,7 @@ void DlgCamera::DrawControl()
 
 		ImGui::SameLine();
 		ImGui::BeginChild("ChildR", ImVec2(ctrlw, 0), window_flags);
-		ImGui::SeparatorText("");
+		ImGui::Separator();
 		ImGui::EndChild();
 
 	}
@@ -515,7 +515,7 @@ void DlgCamera::DrawControl()
 		double speed = g_camera->GroundObserver_PanSpeed();
 		double pspeed = speed;
 		ImGui::PushID("##speed");
-		ImGui::SeparatorText("Speed");
+		ImGuiEx::SeparatorText("Speed");
 
 		ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
 		if (ImGui::ArrowButton("##left", ImGuiDir_Left)) {
@@ -556,7 +556,7 @@ void DlgCamera::DrawControl()
 
 	bool isCockpit = g_camera->GetMode() == CAM_COCKPIT;
 	sprintf(label, "Field of view [%s]", isCockpit ? "Cockpit" : "External");
-	ImGui::SeparatorText(label);
+	ImGuiEx::SeparatorText(label);
 
 	float fov = oapiCameraAperture() * DEG * 2.0;
 	ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
@@ -690,13 +690,13 @@ void DlgCamera::DrawPreset() {
 
 	ImGui::BeginChild("ChildR");
     ImVec2 button_sz(ImVec2(ImGui::GetContentRegionAvail().x, 20));
-    if(ImGui::Button("Add", button_sz)) {
+    if(ImGuiEx::Button("Add", button_sz)) {
         g_camera->AddPreset();
     }
-    if(ImGui::Button("Delete", button_sz)) {
+    if(ImGuiEx::Button("Delete", button_sz)) {
         g_camera->DelPreset(m_SelectedPreset);
     }
-    if(ImGui::Button("Clear", button_sz)) {
+    if(ImGuiEx::Button("Clear", button_sz)) {
         g_camera->ClearPresets();
     }
 

@@ -9,6 +9,7 @@
 #include "DlgTacc.h"
 #include "Orbiter.h"
 #include "imgui.h"
+#include "imgui_extras.h"
 #include "imgui_internal.h"
 #include "IconsFontAwesome6.h"
 #include <algorithm>
@@ -43,29 +44,29 @@ DlgTacc::DlgTacc() : ImGuiDialog(ICON_FA_CLOCK " Orbiter: Time acceleration",{35
 }
 
 void DlgTacc::OnDraw() {
-    const ImVec2 button_sz(ImVec2(50, 20));
+    const ImVec2 button_sz(ImVec2(60, 0));
 
-    if(ImGui::Button("0.1x", button_sz)) {
+    if(ImGuiEx::Button("0.1x", button_sz)) {
         g_pOrbiter->SetWarpFactor (0.1);
     }
     ImGui::SameLine();
-    if(ImGui::Button("1x", button_sz)) {
+    if(ImGuiEx::Button("1x", button_sz)) {
         g_pOrbiter->SetWarpFactor (1.0);
     }
     ImGui::SameLine();
-    if(ImGui::Button("10x", button_sz)) {
+    if(ImGuiEx::Button("10x", button_sz)) {
         g_pOrbiter->SetWarpFactor (10.0);
     }
     ImGui::SameLine();
-    if(ImGui::Button("100x", button_sz)) {
+    if(ImGuiEx::Button("100x", button_sz)) {
         g_pOrbiter->SetWarpFactor (100.0);
     }
     ImGui::SameLine();
-    if(ImGui::Button("1000x", button_sz)) {
+    if(ImGuiEx::Button("1000x", button_sz)) {
         g_pOrbiter->SetWarpFactor (1000.0);
     }
     ImGui::SameLine();
-    if(ImGui::Button("10000x", button_sz)) {
+    if(ImGuiEx::Button("10000x", button_sz)) {
         g_pOrbiter->SetWarpFactor (10000.0);
     }
 
@@ -136,7 +137,7 @@ void DlgTacc::OnDraw() {
     ImGui::NewLine(); 
 
     ImGui::SetCursorPosX((ImGui::GetWindowSize().x - button_sz.x) * 0.5f);
-    if(ImGui::Button(g_pOrbiter->IsRunning()?"Pause":"Resume", button_sz))
+    if(ImGuiEx::Button(g_pOrbiter->IsRunning()?"Pause":"Resume", button_sz))
         g_pOrbiter->TogglePause();
 
 }

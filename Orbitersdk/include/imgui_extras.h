@@ -32,3 +32,8 @@ namespace ImGui {
 	OAPIFUNC void EndAnimatedCollapsingHeader();
 };
 
+
+namespace ImGuiEx {
+    OAPIFUNC bool Button(const char* label, const ImVec2 &sz = ImVec2(0,0));
+    OAPIFUNC void SeparatorText(const char *label);
+}

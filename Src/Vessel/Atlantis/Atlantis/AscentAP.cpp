@@ -581,15 +581,15 @@ void AscentAP::OnDraw()
 
 	ImGui::SameLine();
 	if (active) {
-		if(ImGui::Button("Disengage"))
+		if(ImGuiEx::Button("Disengage"))
 			Disengage();
 	} else if (vessel->status == 0) {
-		if(ImGui::Button("Launch")) {
+		if(ImGuiEx::Button("Launch")) {
 			SetLaunchAzimuth(launch_azimuth);
 			Launch();
 		}
 	} else {
-		if(ImGui::Button("Engage")) {
+		if(ImGuiEx::Button("Engage")) {
 			Engage();
 		}
 	}

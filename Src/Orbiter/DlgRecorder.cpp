@@ -34,11 +34,11 @@ void DlgRecorder::OnDraw() {
 
 void DlgRecorder::DrawNormalRecording(bool recording) {
     if(recording) {
-        if(ImGui::Button("STOP")) {
+        if(ImGuiEx::Button("STOP")) {
             g_pOrbiter->ToggleRecorder ();
         }
     } else {
-        if(ImGui::Button("REC")) {
+        if(ImGuiEx::Button("REC")) {
             if(!g_pOrbiter->ToggleRecorder ())
                 ImGui::OpenPopup("Warning");
         }
@@ -48,12 +48,12 @@ void DlgRecorder::DrawNormalRecording(bool recording) {
     if (ImGui::BeginPopupModal("Warning", &unused_open))
     {
         ImGui::TextUnformatted("A flight record under this name already exists!");
-        if(ImGui::Button("Overwrite")) {
+        if(ImGuiEx::Button("Overwrite")) {
             g_pOrbiter->ToggleRecorder (true);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if(ImGui::Button("Cancel")) {
+        if(ImGuiEx::Button("Cancel")) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -83,7 +83,7 @@ void DlgRecorder::DrawNormalRecording(bool recording) {
 }
 
 void DlgRecorder::DrawPlaying() {
-    if(ImGui::Button("STOP")) {
+    if(ImGuiEx::Button("STOP")) {
         g_pOrbiter->EndPlayback ();
     }
     ImGui::Separator();
@@ -107,7 +107,7 @@ void DlgRecorder::DrawPlaying() {
 			// do we need to check if vfocus is valid?
 		}
     }
-    if(ImGui::Button("Editor")) {
+    if(ImGuiEx::Button("Editor")) {
         g_pOrbiter->FRecorder_ToggleEditor();        
     }
 }

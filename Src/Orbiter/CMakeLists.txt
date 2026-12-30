@@ -56,9 +56,13 @@ set(common_src
 	DlgOptions.cpp
 	DlgRecorder.cpp
 	DlgTacc.cpp
+	DlgTheme.cpp
 	htmlctrl.c
 	Select.cpp
 	OptionsPages.cpp
+    ImGuiEx/Button.cpp
+    ImGuiEx/SeparatorText.cpp
+    ImGuiEx/Tools.cpp
 # Body classes
 	Body.cpp
 	BodyIntegrator.cpp
@@ -166,7 +170,7 @@ set_target_properties(Orbiter
 
 target_include_directories(Orbiter PUBLIC ${Orbiter_includes} ${TRACY_CLIENT_INCLUDE} ${imgui_SOURCE_DIR}/ ${imgui_SOURCE_DIR}/backends ${implot_SOURCE_DIR}/)
 
-target_link_libraries(Orbiter ${Orbiter_common_libs} ${Orbiter_libs} ${TRACY_CLIENT})
+target_link_libraries(Orbiter ${Orbiter_common_libs} ${Orbiter_libs} ${TRACY_CLIENT} lua::lib)
 
 add_dependencies(Orbiter ${Orbiter_depends})
 

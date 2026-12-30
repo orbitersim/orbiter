@@ -70,7 +70,7 @@ public:
 	GFXDialog():ImGuiDialog("Graphics Controls") {}
 	void OnDraw() override {
 		ImGui::PushItemWidth(150.0);
-		ImGui::SeparatorText("Post Processing Configuration");
+		ImGuiEx::SeparatorText("Post Processing Configuration");
 
 
 		ImGui::SliderFloatReset("Light glow intensity", &Config->GFXIntensity, 0.0f, 1.0f, 0.5f, "%1.2f");
@@ -78,14 +78,14 @@ public:
 		ImGui::SliderFloatReset("Glow threshold", &Config->GFXThreshold, 0.5f, 2.0f, 1.1f, "%1.2f");
 		ImGui::SliderFloatReset("Gamma", &Config->GFXGamma, 0.3f, 2.5f, 1.0f, "%1.2f");
 
-		ImGui::SeparatorText("Light Configuration");
+		ImGuiEx::SeparatorText("Light Configuration");
 
 		ImGui::SliderFloatReset("Sunlight Intensity", &Config->GFXSunIntensity, 0.5f, 2.5f, 1.2f, "%1.2f");
 		ImGui::SliderFloatReset("Indirect Lighting", &Config->PlanetGlow, 0.01f, 2.0f, 0.7f, "%1.2f");
 		ImGui::SliderFloatReset("Local Lights Max", &Config->GFXLocalMax, 0.001f, 1.0f, 0.5f, "%1.2f");
 		ImGui::SliderFloatReset("Sun Glare Intensity", &Config->GFXGlare, 0.001f, 1.0f, 0.5f, "%1.2f");
 
-		if(ImGui::Button("Recrete Sun/Glares")) {
+		if(ImGuiEx::Button("Recrete Sun/Glares")) {
 			g_client->GetScene()->CreateSunGlare();
 		}
 		ImGui::PopItemWidth();
@@ -97,7 +97,7 @@ class ColDialog: public ImGuiDialog
 public:
 	ColDialog():ImGuiDialog("Collider Visualization", {520, 460}) {}
 	void OnDraw() override {
-		ImGui::SeparatorText("Physics Colliders");
+		ImGuiEx::SeparatorText("Physics Colliders");
 
 		bool base = Config->bShowBaseColliders == 1;
 		if (ImGui::Checkbox("Show Base Colliders", &base))
@@ -127,7 +127,7 @@ public:
 		double cylRad = 2.2, cylZMin = -1.5, cylZMax = 2.5;
 		vFocus->GetDockClearCylinderParams(cylRad, cylZMin, cylZMax);
 
-		ImGui::SeparatorText("Focus Vessel Collider Summary");
+		ImGuiEx::SeparatorText("Focus Vessel Collider Summary");
 		ImGui::Text("Vessel: %s (%s)", vFocus->GetName(), vFocus->IsConvexCollider() ? "Convex GJK Sub-Hulls" : "Concave Mesh");
 		ImGui::Text("Sub-Hull Slices: %u total | %u solid (green) | %u dock-clear (cyan/gold)",
 			nTotalSlices, nTotalSlices - nClearSlices, nClearSlices);
@@ -145,7 +145,7 @@ public:
 			ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "Last Hit: None");
 		}
 
-		ImGui::SeparatorText("Approach Debug");
+		ImGuiEx::SeparatorText("Approach Debug");
 		DWORD nDocks = vFocus->DockCount();
 		if (nDocks == 0) {
 			ImGui::TextDisabled("Focus vessel has no docking ports.");

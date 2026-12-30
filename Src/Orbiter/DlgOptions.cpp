@@ -6,9 +6,11 @@
 // ======================================================================
 
 #include "DlgOptions.h"
+#include "DlgMgr.h"
 #include "Orbiter.h"
 #include "OrbiterAPI.h"
 #include "Psys.h"
+#include "DlgTheme.h"
 
 extern Orbiter* g_pOrbiter;
 extern PlanetarySystem* g_psys;
@@ -112,7 +114,7 @@ void DlgOptions::DrawInstrument()
 	CFG_INSTRUMENTPRM &instru = g_pOrbiter->Cfg()->CfgInstrumentPrm;
 	CFG_LOGICPRM &logic = g_pOrbiter->Cfg()->CfgLogicPrm;
 	
-	ImGui::SeparatorText("Multi-functional displays");
+	ImGuiEx::SeparatorText("Multi-functional displays");
 	if(ImGui::InputDoubleEx("MFD refresh interval [s]", &logic.InstrUpdDT, 0.01, 2.0, 0.1, 0.5, "%.1f"))
 		g_pOrbiter->OnOptionChanged(OPTCAT_INSTRUMENT, OPTITEM_INSTRUMENT_MFDUPDATEINTERVAL);
 	if(ImGui::InputIntEx("Glass cockpit MFD size", &logic.MFDSize, 1, 10))
@@ -131,7 +133,7 @@ void DlgOptions::DrawInstrument()
 			g_pOrbiter->OnOptionChanged(OPTCAT_INSTRUMENT, OPTITEM_INSTRUMENT_MFDVCSIZE);
 		ImGui::EndAnimatedCombo();
 	}
-	ImGui::SeparatorText("Instrument panels");
+	ImGuiEx::SeparatorText("Instrument panels");
 	if(ImGui::InputDoubleEx("Panel scroll speed", &logic.PanelScrollSpeed, -100.0, 100.0, 1.0, 15.0, "%.0f"))
 		g_pOrbiter->OnOptionChanged(OPTCAT_INSTRUMENT, OPTITEM_INSTRUMENT_PANELSCROLLSPEED);
 	if(ImGui::InputDoubleEx("2D panel scale", &logic.PanelScale, 0.25, 4.0, 0.1, 1.0, "%.2f"))
@@ -141,7 +143,7 @@ void DlgOptions::DrawInstrument()
 void DlgOptions::DrawVessel()
 {
 	CFG_LOGICPRM &logic = g_pOrbiter->Cfg()->CfgLogicPrm;
-	ImGui::SeparatorText("Vessel settings");
+	ImGuiEx::SeparatorText("Vessel settings");
 	if(ImGui::Checkbox("Limited fuel", &logic.bLimitedFuel))
 		g_pOrbiter->OnOptionChanged(OPTCAT_VESSEL, OPTITEM_VESSEL_LIMITEDFUEL);
 	if(ImGui::Checkbox("Auto-refuel on pad", &logic.bPadRefuel))
@@ -154,14 +156,36 @@ void DlgOptions::DrawVessel()
 }
 void DlgOptions::DrawUI()
 {
-	ImGui::SeparatorText("Mouse focus behavior");
+	ImGuiEx::SeparatorText("Mouse focus behavior");
 	ImGui::RadioButton("Focus requires click", &g_pOrbiter->Cfg()->CfgUIPrm.MouseFocusMode, 0);
 	ImGui::RadioButton("Hybrid: Click required only for child windows", &g_pOrbiter->Cfg()->CfgUIPrm.MouseFocusMode, 1);
 	ImGui::RadioButton("Focus follows mouse", &g_pOrbiter->Cfg()->CfgUIPrm.MouseFocusMode, 2);
+
+	ImGuiEx::SeparatorText("Color theme");
+	const auto &themes = GetThemeList();
+	const char *preview = GetCurrentTheme();
+
+    if (ImGui::BeginAnimatedCombo("##themes", preview)) {
+		for(const auto &theme: themes) {
+			const bool is_selected = (theme.name == preview);
+			if (ImGui::Selectable(theme.name.c_str(), is_selected)) {
+				g_pOrbiter->DlgMgr()->LoadTheme(theme.name.c_str());
+				g_pOrbiter->Cfg()->CfgUIPrm.theme = theme.name;
+			}
+
+			if (is_selected)
+				ImGui::SetItemDefaultFocus();
+		}
+		ImGui::EndAnimatedCombo();
+#if 1
+        // reload every frame for debugging
+	    g_pOrbiter->DlgMgr()->LoadTheme(GetCurrentTheme());
+#endif
+	}
 }
 void DlgOptions::DrawJoystick()
 {
-	ImGui::SeparatorText("Joystick device");
+	ImGuiEx::SeparatorText("Joystick device");
 	DWORD ndev;
 	DIDEVICEINSTANCE* joylist;
 	g_pOrbiter->GetDInput()->GetJoysticks(&joylist, &ndev);
@@ -194,7 +218,7 @@ void DlgOptions::DrawJoystick()
 	}
 
 	ImGui::BeginDisabled(jidx == 0);
-		ImGui::SeparatorText("Main engine control");
+		ImGuiEx::SeparatorText("Main engine control");
 		DWORD &thaxis = g_pOrbiter->Cfg()->CfgJoystickPrm.ThrottleAxis;
 
 		const char* axis[] = { "<Keyboard only>", "Z-axis", "Slider 0", "Slider 1" };
@@ -215,7 +239,7 @@ void DlgOptions::DrawJoystick()
 		}
 		ImGui::Checkbox("Ignore throttle setting on launch", &g_pOrbiter->Cfg()->CfgJoystickPrm.bThrottleIgnore);
 
-		ImGui::SeparatorText("Calibration");
+		ImGuiEx::SeparatorText("Calibration");
 		if(ImGui::SliderInt("Saturation", &g_pOrbiter->Cfg()->CfgJoystickPrm.ThrottleSaturation, 0, 10000))
 			g_pOrbiter->OnOptionChanged(OPTCAT_JOYSTICK, OPTITEM_JOYSTICK_PARAM);
 		if(ImGui::SliderInt("Deadzone", &g_pOrbiter->Cfg()->CfgJoystickPrm.Deadzone, 0, 10000))
@@ -226,7 +250,7 @@ void DlgOptions::DrawJoystick()
 void DlgOptions::DrawCelSphere()
 {
 	bool &bUseStarDots = g_pOrbiter->Cfg()->CfgVisualPrm.bUseStarDots;
-	ImGui::SeparatorText("Celestial sphere");
+	ImGuiEx::SeparatorText("Celestial sphere");
 	if(ImGui::Checkbox("Background stars: show as pixels", &bUseStarDots))
 		g_pOrbiter->OnOptionChanged(OPTCAT_CELSPHERE, OPTITEM_CELSPHERE_ACTIVATESTARDOTS);
 
@@ -291,7 +315,7 @@ void DlgOptions::DrawCelSphere()
 }
 void DlgOptions::DrawVisHelper()
 {
-	ImGui::SeparatorText("Visual helpers");
+	ImGuiEx::SeparatorText("Visual helpers");
 	ImGui::Text("Options for displaying markers and gridlines on the celestial");
 	ImGui::Text("sphere, labels for planetary surface features, as weel as coordinate");
 	ImGui::Text("axis and force vectors");
@@ -311,14 +335,14 @@ void DlgOptions::DrawPlanetarium()
 	ImGui::BeginDisabled(!(prm.flagPlanetarium & PLN_ENABLE));
 		int width = ImGui::GetContentRegionAvail().x;
 		ImGui::BeginChild("##left", ImVec2(width/2.0, 0));
-			ImGui::SeparatorText("Grids and circles");
+			ImGuiEx::SeparatorText("Grids and circles");
 			changed |= ImGui::CheckboxFlags("Celestial grid",     &prm.flagPlanetarium, PLN_CGRID);
 			changed |= ImGui::CheckboxFlags("Ecliptic grid",      &prm.flagPlanetarium, PLN_EGRID);
 			changed |= ImGui::CheckboxFlags("Galactic grid",      &prm.flagPlanetarium, PLN_GGRID);
 			changed |= ImGui::CheckboxFlags("Local horizon grid", &prm.flagPlanetarium, PLN_HGRID);
 			changed |= ImGui::CheckboxFlags("Target Equator",     &prm.flagPlanetarium, PLN_EQU);
 
-			ImGui::SeparatorText("Constellations");
+			ImGuiEx::SeparatorText("Constellations");
 			changed |= ImGui::CheckboxFlags("Labels",     &prm.flagPlanetarium, PLN_CNSTLABEL);
 			ImGui::BeginDisabled(!(prm.flagPlanetarium & PLN_CNSTLABEL));
 				changed |= ImGui::CheckboxFlags("Long labels", &prm.flagPlanetarium, PLN_CNSTLONG);
@@ -328,7 +352,7 @@ void DlgOptions::DrawPlanetarium()
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("##right");
-			ImGui::SeparatorText("Celestical markers");
+			ImGuiEx::SeparatorText("Celestical markers");
 
 			changed |= ImGui::CheckboxFlags("Show markers", &prm.flagPlanetarium, PLN_CCMARK);
 		
@@ -391,7 +415,7 @@ void DlgOptions::DrawLabels()
 	ImGui::BeginDisabled(!(prm.flagMarkers & MKR_ENABLE));
 		int width = ImGui::GetContentRegionAvail().x;
 		ImGui::BeginChild("##left", ImVec2(width/2.0, 0));
-			ImGui::SeparatorText("Object markers");
+			ImGuiEx::SeparatorText("Object markers");
 			changed |= ImGui::CheckboxFlags("Vessels",          &prm.flagMarkers, MKR_VMARK);
 			changed |= ImGui::CheckboxFlags("Celestial bodies", &prm.flagMarkers, MKR_CMARK);
 			changed |= ImGui::CheckboxFlags("Surface bases",    &prm.flagMarkers, MKR_BMARK);
@@ -399,7 +423,7 @@ void DlgOptions::DrawLabels()
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("##right");
-			ImGui::SeparatorText("Surface features");
+			ImGuiEx::SeparatorText("Surface features");
 			changed |= ImGui::CheckboxFlags("Features", &prm.flagMarkers, MKR_LMARK);
 			ImGui::BeginDisabled(!(prm.flagMarkers & MKR_LMARK));
 				if(ImGui::BeginAnimatedCombo("##featuretarget", featuretarget.c_str(), ImGuiComboFlags_HeightLarge)) {
@@ -453,7 +477,7 @@ void DlgOptions::DrawForces()
 
 		int width = ImGui::GetContentRegionAvail().x;
 		ImGui::BeginChild("##left", ImVec2(width/2.0, 0));
-			ImGui::SeparatorText("Linear forces");
+			ImGuiEx::SeparatorText("Linear forces");
 			ImGui::CheckboxFlags("Weight", &prm.flagBodyForce, BFV_WEIGHT);
 			ImGui::CheckboxFlags("Thrust", &prm.flagBodyForce, BFV_THRUST);
 			ImGui::CheckboxFlags("Lift",   &prm.flagBodyForce, BFV_LIFT);
@@ -462,12 +486,12 @@ void DlgOptions::DrawForces()
 			ImGui::Separator();
 			ImGui::CheckboxFlags("Total",  &prm.flagBodyForce, BFV_TOTAL);
 
-			ImGui::SeparatorText("Angular moments");
+			ImGuiEx::SeparatorText("Angular moments");
 			ImGui::CheckboxFlags("Torque",  &prm.flagBodyForce, BFV_TORQUE);
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("##right");
-			ImGui::SeparatorText("Display");
+			ImGuiEx::SeparatorText("Display");
 			if(ImGui::RadioButton("Log", prm.flagBodyForce & BFV_LOGSCALE)) {
 				prm.flagBodyForce ^= BFV_LOGSCALE;
 			}
@@ -490,14 +514,14 @@ void DlgOptions::DrawAxes()
 
 		int width = ImGui::GetContentRegionAvail().x;
 		ImGui::BeginChild("##left", ImVec2(width/2.0, 0));
-			ImGui::SeparatorText("Objects");
+			ImGuiEx::SeparatorText("Objects");
 			ImGui::CheckboxFlags("Vessels",          &prm.flagFrameAxes, FAV_VESSEL);
 			ImGui::CheckboxFlags("Celestial bodies", &prm.flagFrameAxes, FAV_CELBODY);
 			ImGui::CheckboxFlags("Surface bases",    &prm.flagFrameAxes, FAV_BASE);
 		ImGui::EndChild();
 		ImGui::SameLine();
 		ImGui::BeginChild("##right");
-			ImGui::SeparatorText("Display");
+			ImGuiEx::SeparatorText("Display");
 			ImGui::CheckboxFlags("Show negative axis", &prm.flagFrameAxes, FAV_NEGATIVE);
 			ImGui::BeginDisabled(!(prm.flagFrameAxes, FAV_NEGATIVE));
 				ImGui::SliderFloat("Scale", &prm.scaleFrameAxes, 0.25, 4.0, "%0.2f", ImGuiSliderFlags_AlwaysClamp);
