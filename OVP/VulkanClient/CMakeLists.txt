@@ -74,8 +74,11 @@ set(VKCLIENT_SOURCES
   VkTileMgr2.cpp
   VkSurfMgr2.cpp
   VkCloudMgr2.cpp
+  VkBeaconArray.cpp
   VkCSphereMgr.cpp
   VkCelSphere.cpp
+  VkRunwayLights.cpp
+  VkVBase.cpp
   VideoTab.cpp
   VulkanClient.cpp
   VkAbstract.cpp
@@ -119,8 +122,11 @@ set(VKCLIENT_HEADERS
   VkTileMgr2_imp.hpp
   VkSurfMgr2.h
   VkCloudMgr2.h
+  VkBeaconArray.h
   VkCSphereMgr.h
   VkCelSphere.h
+  VkRunwayLights.h
+  VkVBase.h
   VideoTab.h
   VulkanClient.h
   VkAbstract.h
@@ -159,6 +165,14 @@ set(VKCLIENT_SHADERS
   Shaders/Billboard.frag
   Shaders/BillboardVertSpv.h
   Shaders/BillboardFragSpv.h
+  Shaders/BeaconArray.vert
+  Shaders/BeaconArray.frag
+  Shaders/BeaconArrayVertSpv.h
+  Shaders/BeaconArrayFragSpv.h
+  Shaders/BaseTile.vert
+  Shaders/BaseTile.frag
+  Shaders/BaseTileVertSpv.h
+  Shaders/BaseTileFragSpv.h
   Shaders/MeshBasic.vert
   Shaders/MeshBasic.frag
   Shaders/MeshBasicVertSpv.h

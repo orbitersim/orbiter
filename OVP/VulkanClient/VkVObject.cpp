@@ -6,6 +6,7 @@
 // ==============================================================
 
 #include "VkVObject.h"
+#include "VkVBase.h"
 #include "VkVPlanet.h"
 #include "VkVStar.h"
 #include "VkVVessel.h"
@@ -46,6 +47,8 @@ VkVObject *VkVObject::Create(OBJHANDLE _hObj, const VkScene *scene)
 			return new VkVPlanet(_hObj, scene);
 		case OBJTP_STAR:
 			return new VkVStar(_hObj, scene);
+		case OBJTP_SURFBASE:
+			return new VkVBase(_hObj, scene);
 		default:
 			break;
 		}
@@ -115,9 +118,17 @@ bool VkVObject::IsVisible()
 {
 	if (!scn)
 		return false;
-	const oapi::FVECTOR3 fcpos = VkVec3(cpos);
+	const oapi::FVECTOR3 pos = GetBoundingSpherePosF();
 	const float rad = GetBoundingSphereRadius();
-	return const_cast<VkScene *>(scn)->IsVisibleInCamera(&fcpos, rad);
+	const float apr = scn->GetCameraAperture();
+	if (cdist > 1e-6) {
+		const double apprad = double(rad) / cdist;
+		if (objtp == OBJTP_VESSEL && apprad < 0.005 * apr)
+			return false;
+		if (objtp == OBJTP_SURFBASE && apprad < 0.02 * apr)
+			return false;
+	}
+	return const_cast<VkScene *>(scn)->IsVisibleInCamera(&pos, rad);
 }
 
 bool VkVObject::Update(bool bMainScene)

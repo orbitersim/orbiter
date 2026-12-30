@@ -6,6 +6,8 @@
 // ==============================================================
 
 #include "VkMesh.h"
+#include "VkMeshRenderer.h"
+#include "VkPad.h"
 #include "VulkanClient.h"
 #include "VkContext.h"
 #include "VkSurface.h"
@@ -16,6 +18,18 @@
 #include <cstring>
 
 namespace {
+
+inline VkImageView ValidTexView(oapi::VulkanClient *gc, VkSurfNative *s)
+{
+	if (!s || !gc || !gc->IsValidSurface(s))
+		return VK_NULL_HANDLE;
+	return s->GetImageView();
+}
+
+inline VkImageView AuxTexView(VkSurfNative *s)
+{
+	return s ? s->GetImageView() : VK_NULL_HANDLE;
+}
 
 inline oapi::FVECTOR3 NormalizeSafe(const oapi::FVECTOR3 &v)
 {
@@ -137,8 +151,48 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, bool asTemplate)
 	LoadFromHandle(hMesh);
 }
 
+VkMesh::VkMesh(oapi::VulkanClient *gclient, DWORD nGroups, const MESHGROUPEX **hGroup, const SURFHANDLE *hSurf)
+	: gc(gclient)
+{
+	VkCreateDefaultMat(&defaultMat);
+	VkCreateMfdMat(&mfdMat);
+	VkZeroAABB(&meshBBox);
+
+	if (!gc || !gc->GetContext() || !gc->GetContext()->IsValid() || nGroups == 0 || !hGroup) {
+		VkLogErr("VkMesh: invalid arguments in multi-group tile constructor");
+		return;
+	}
+
+	name = "BaseTile";
+	textures.assign(nGroups + 1, nullptr);
+	groups.resize(nGroups);
+	for (DWORD g = 0; g < nGroups; ++g) {
+		if (hGroup[g])
+			BuildGroupFromSpec(g, hGroup[g]);
+		GroupRec &rec = groups[g];
+		rec.MtrlIdx = VK_SPEC_DEFAULT;
+		if (hSurf && hSurf[g]) {
+			textures[g + 1] = reinterpret_cast<VkSurfNative *>(hSurf[g]);
+			rec.TexIdx = g + 1;
+		} else {
+			rec.TexIdx = 0;
+		}
+		std::fill(std::begin(rec.TexIdxEx), std::end(rec.TexIdxEx), 0u);
+		std::fill(std::begin(rec.TexMixEx), std::end(rec.TexMixEx), 0.0f);
+	}
+
+	grpTransforms.assign(nGroups, VkMatIdentity());
+	grpCombinedTF.assign(nGroups, VkMatIdentity());
+	grpTransformed.assign(nGroups, 0);
+
+	RecomputeMeshBBox();
+	UpdateFlags();
+	ok = true;
+}
+
 bool VkMesh::LoadFromHandle(MESHHANDLE hMesh)
 {
+	InvalidateWireframeCache();
 	ok = false;
 	groups.clear();
 	materials.clear();
@@ -246,7 +300,10 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl)
 	ok = tpl.ok;
 }
 
-VkMesh::~VkMesh() = default;
+VkMesh::~VkMesh()
+{
+	InvalidateWireframeCache();
+}
 
 void VkMesh::SetName(const char *meshName)
 {
@@ -322,6 +379,19 @@ void VkMesh::UpdateFlags()
 		if (rec.UsrFlag & 0x20u)
 			meshFlags |= 0x20u;
 	}
+}
+
+void VkMesh::InvalidateWireframeCache() const
+{
+	if (gc && gc->CanDeferBufferRetire()) {
+		RetireGroupBuffer(wireVb);
+		RetireGroupBuffer(wireIb);
+	} else if (gc && gc->GetContext() && gc->GetContext()->IsValid()) {
+		wireVb.Destroy(*gc->GetContext());
+		wireIb.Destroy(*gc->GetContext());
+	}
+	wireIdxCount = 0;
+	wireReady = false;
 }
 
 void VkMesh::RetireGroupBuffer(VkGpuBuffer &buf) const
@@ -417,6 +487,19 @@ bool VkMesh::SetTexture(DWORD texidx, SURFHANDLE surf)
 	}
 	textures[texidx] = reinterpret_cast<VkSurfNative *>(surf);
 	return true;
+}
+
+void VkMesh::SetTexMixture(DWORD ntex, float mix)
+{
+	if (!ok || ntex == 0)
+		return;
+	const DWORD idx = ntex - 1;
+	if (idx >= MAXTEX)
+		return;
+	for (GroupRec &g : groups) {
+		if (g.TexIdxEx[idx] != 0)
+			g.TexMixEx[idx] = mix;
+	}
 }
 
 void VkMesh::SetMFDScreenId(DWORD grpIdx, WORD id)
@@ -814,6 +897,7 @@ void VkMesh::ResetTransformations()
 	grpTransforms.assign(nGrp, VkMatIdentity());
 	grpCombinedTF.assign(nGrp, VkMatIdentity());
 	grpTransformed.assign(nGrp, 0);
+	InvalidateWireframeCache();
 }
 
 void VkMesh::TransformGroup(DWORD n, const oapi::FMATRIX4 *m)
@@ -826,6 +910,7 @@ void VkMesh::TransformGroup(DWORD n, const oapi::FMATRIX4 *m)
 	grpTransforms[n] = VkMatMul(grpTransforms[n], *m);
 	grpTransformed[n] = 1;
 	grpCombinedTF[n] = bGlobalTF ? VkMatMul(mTransform, grpTransforms[n]) : grpTransforms[n];
+	InvalidateWireframeCache();
 }
 
 void VkMesh::Transform(const oapi::FMATRIX4 *m)
@@ -843,6 +928,7 @@ void VkMesh::Transform(const oapi::FMATRIX4 *m)
 		else
 			grpCombinedTF[g] = mTransform;
 	}
+	InvalidateWireframeCache();
 }
 
 bool VkMesh::HasGroupTransform(DWORD grpIdx) const
@@ -874,6 +960,220 @@ void VkMesh::SyncDynamicBuffers(uint32_t frameIdx)
 			rec.geom->dynVb[frameIdx].UpdateDynamic(ctx, rec.geom->vtx.data(), vbBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
 		}
 		rec.geom->dynDirtyMask &= ~bit;
+	}
+}
+
+void VkMesh::RenderBase(
+	VkCommandBuffer cmd,
+	uint32_t frameIdx,
+	VkMeshRenderer *renderer,
+	const VkMeshDrawUBO &templateUbo,
+	bool underShadow) const
+{
+	if (!ok || !renderer || !gc || cmd == VK_NULL_HANDLE)
+		return;
+
+	VkPadPipeline *padPipe = gc->GetPadPipeline();
+	if (!padPipe)
+		return;
+	const VkImageView dummyWhite = padPipe->WhiteView();
+
+	auto drawPass = [&](int passFilter) {
+		// passFilter: -1 = under-shadow single sequential pass, 0 = opaque, 1 = translucent/additive
+		for (DWORD g = 0; g < groups.size(); ++g) {
+			const GroupRec &grp = groups[g];
+			if (!grp.geom || grp.geom->vtx.empty() || grp.geom->idx.empty())
+				continue;
+			if (grp.UsrFlag & 0x2u)
+				continue;
+			if (grp.TexIdx == 0 && grp.TexIdxEx[0] != 0)
+				continue;
+
+			VkSurfNative *tex = GetTexture(grp.TexIdx);
+			const VkImageView diffView = ValidTexView(gc, tex);
+			const bool bTextured = (diffView != VK_NULL_HANDLE);
+			const bool bTranslucent = IsGroupTranslucent(g, bTextured ? tex : nullptr);
+			if (passFilter == 0 && bTranslucent)
+				continue;
+			if (passFilter == 1 && !bTranslucent)
+				continue;
+
+			VkMeshPass pass = VkMeshPass::BaseUnderShadow;
+			if (!underShadow) {
+				if (IsGroupAdditive(g))
+					pass = VkMeshPass::Additive;
+				else if (bTranslucent)
+					pass = VkMeshPass::Translucent;
+				else
+					pass = VkMeshPass::Opaque;
+			}
+
+			VkMatExt mat{};
+			GetGroupMaterial(g, mat);
+			const float mtrlAlpha = (IsMatAlphaEnabled() || !bTextured) ? mat.Diffuse.w : 1.0f;
+			const bool bNoL = (grp.UsrFlag & 0x04u) != 0;
+			const bool bNoC = (grp.UsrFlag & 0x10u) != 0;
+
+			VkMeshDrawUBO ubo = templateUbo;
+			ubo.mWorld      = GetGroupWorldMatrix(g, templateUbo.mWorld);
+			ubo.matDiffuse  = mat.Diffuse;
+			ubo.matAmbient  = oapi::FVECTOR4(mat.Ambient.x, mat.Ambient.y, mat.Ambient.z, 1.0f);
+			ubo.matSpecular = mat.Specular;
+			ubo.matEmissive = oapi::FVECTOR4(mat.Emissive.x, mat.Emissive.y, mat.Emissive.z, 1.0f);
+			ubo.flags       = oapi::FVECTOR4(mtrlAlpha, bTextured ? 1.0f : 0.0f, bNoL ? 1.0f : 0.0f, bNoC ? 1.0f : 0.0f);
+
+			renderer->DrawMeshGroup(cmd, frameIdx, pass, ubo, bTextured ? diffView : dummyWhite, true, *this, g);
+
+			if (bTextured) {
+				VkImageView emisView = AuxTexView(tex->GetMap(MAP_EMISSION));
+				if (emisView == VK_NULL_HANDLE && grp.TexIdxEx[0] != 0 && grp.TexMixEx[0] >= 0.5f)
+					emisView = ValidTexView(gc, GetTexture(grp.TexIdxEx[0]));
+				if (emisView != VK_NULL_HANDLE) {
+					VkMeshDrawUBO emisUbo = ubo;
+					emisUbo.matDiffuse  = oapi::FVECTOR4(1.0f, 1.0f, 1.0f, 1.0f);
+					emisUbo.matEmissive = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 1.0f);
+					emisUbo.flags       = oapi::FVECTOR4(1.0f, 1.0f, 1.0f, 0.0f);
+					const VkMeshPass emisPass = underShadow ? VkMeshPass::HudOverlay : VkMeshPass::Additive;
+					renderer->DrawMeshGroup(cmd, frameIdx, emisPass, emisUbo, emisView, true, *this, g);
+				}
+			}
+		}
+	};
+
+	if (underShadow) {
+		drawPass(-1);
+	} else {
+		drawPass(0);
+		drawPass(1);
+	}
+}
+
+void VkMesh::RenderBaseTile(
+	VkCommandBuffer cmd,
+	uint32_t frameIdx,
+	VkMeshRenderer *renderer,
+	const VkMeshDrawUBO &templateUbo,
+	bool nightLights) const
+{
+	if (!ok || !renderer || !gc || cmd == VK_NULL_HANDLE)
+		return;
+
+	VkPadPipeline *padPipe = gc->GetPadPipeline();
+	if (!padPipe)
+		return;
+	const VkImageView dummyWhite = padPipe->WhiteView();
+	const VkImageView dummyBlack = padPipe->BlackView();
+
+	for (DWORD g = 0; g < groups.size(); ++g) {
+		const GroupRec &grp = groups[g];
+		if (!grp.geom || grp.geom->vtx.empty() || grp.geom->idx.empty())
+			continue;
+		if (grp.UsrFlag & 0x2u)
+			continue;
+
+		VkSurfNative *tex = GetTexture(grp.TexIdx);
+		const VkImageView diffView = ValidTexView(gc, tex);
+		const bool bTextured = (diffView != VK_NULL_HANDLE);
+
+		VkImageView emisView = VK_NULL_HANDLE;
+		if (nightLights && bTextured) {
+			emisView = AuxTexView(tex->GetMap(MAP_EMISSION));
+			if (emisView == VK_NULL_HANDLE && grp.TexIdxEx[0] != 0)
+				emisView = ValidTexView(gc, GetTexture(grp.TexIdxEx[0]));
+		}
+		const bool hasEmis = (emisView != VK_NULL_HANDLE);
+
+		VkMeshDrawUBO ubo = templateUbo;
+		ubo.mWorld = GetGroupWorldMatrix(g, templateUbo.mWorld);
+		ubo.flags  = oapi::FVECTOR4(1.0f, bTextured ? 1.0f : 0.0f, hasEmis ? 1.0f : 0.0f, 0.0f);
+
+		renderer->DrawBaseTileGroup(
+			cmd,
+			frameIdx,
+			ubo,
+			bTextured ? diffView : dummyWhite,
+			hasEmis ? emisView : dummyBlack,
+			*this,
+			g);
+	}
+}
+
+void VkMesh::RenderWireframe(
+	VkCommandBuffer cmd,
+	VkMeshRenderer *renderer,
+	const oapi::FMATRIX4 &mWVP,
+	const oapi::FVECTOR4 &color) const
+{
+	if (!ok || !renderer || !gc || cmd == VK_NULL_HANDLE)
+		return;
+	VkContext *ctx = gc->GetContext();
+	if (!ctx || !ctx->IsValid())
+		return;
+
+	if (!wireReady) {
+		InvalidateWireframeCache();
+
+		std::vector<VkVertexXYZ> dbgVtx;
+		std::vector<uint32_t> dbgIdx;
+
+		for (DWORD g = 0; g < groups.size(); ++g) {
+			const GroupRec &grp = groups[g];
+			if ((grp.UsrFlag & 0x2u) || !grp.geom || grp.geom->vtx.empty() || grp.geom->idx.empty())
+				continue;
+
+			const uint32_t vOff = uint32_t(dbgVtx.size());
+			const bool hasTf = HasGroupTransform(g);
+			const oapi::FMATRIX4 tf = hasTf ? GetGroupWorldMatrix(g, VkMatIdentity()) : VkMatIdentity();
+
+			for (const VkNMVERTEX &v : grp.geom->vtx) {
+				oapi::FVECTOR3 p(v.x, v.y, v.z);
+				if (hasTf)
+					VkMatVectorMatrixMultiply(&p, &p, &tf);
+				dbgVtx.push_back(VkVertexXYZ{ p.x, p.y, p.z });
+			}
+
+			const size_t nFace = grp.geom->idx.size() / 3;
+			for (size_t f = 0; f < nFace; ++f) {
+				const uint32_t i0 = vOff + uint32_t(grp.geom->idx[f * 3 + 0]);
+				const uint32_t i1 = vOff + uint32_t(grp.geom->idx[f * 3 + 1]);
+				const uint32_t i2 = vOff + uint32_t(grp.geom->idx[f * 3 + 2]);
+				dbgIdx.push_back(i0); dbgIdx.push_back(i1);
+				dbgIdx.push_back(i1); dbgIdx.push_back(i2);
+				dbgIdx.push_back(i2); dbgIdx.push_back(i0);
+			}
+		}
+
+		if (!dbgVtx.empty() && !dbgIdx.empty()) {
+			wireVb.UploadStatic(*ctx, dbgVtx.data(), VkDeviceSize(dbgVtx.size()) * sizeof(VkVertexXYZ), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+			wireIb.UploadStatic(*ctx, dbgIdx.data(), VkDeviceSize(dbgIdx.size()) * sizeof(uint32_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+			wireIdxCount = uint32_t(dbgIdx.size());
+		}
+		wireReady = true;
+	}
+
+	if (wireIdxCount > 0)
+		renderer->DrawWireframeLines(cmd, mWVP, color, wireVb, wireIb, wireIdxCount);
+}
+
+void VkMesh::ComputeMinMaxDistance(
+	const oapi::FMATRIX4 &mWV,
+	const oapi::FVECTOR4 *fov,
+	float *zmin,
+	float *zmax,
+	float *dmin) const
+{
+	if (!ok || !zmin || !zmax || !dmin)
+		return;
+
+	for (DWORD g = 0; g < groups.size(); ++g) {
+		const GroupRec &grp = groups[g];
+		if ((grp.UsrFlag & 0x2u) || !grp.geom || grp.geom->vtx.empty())
+			continue;
+
+		const oapi::FMATRIX4 mWVg = HasGroupTransform(g) ? VkMatMul(grpCombinedTF[g], mWV) : mWV;
+		if (fov && !VkIsBSVisible(&grp.geom->bbox, &mWVg, fov))
+			continue;
+		VkComputeMinMaxDistance(&grp.geom->bbox, &mWVg, fov, zmin, zmax, dmin);
 	}
 }
 

@@ -9,6 +9,7 @@
 #include "VkCelSphere.h"
 #include "VkMeshRenderer.h"
 #include "VkPlanetRenderer.h"
+#include "VkVBase.h"
 #include "VkVPlanet.h"
 #include "VkVVessel.h"
 #include "VkPad.h"
@@ -363,7 +364,24 @@ float VkScene::ComputeNearClipPlane()
 		VkVObject *vo = pv->vobj;
 		if (!vo || !vo->IsActive() || vo->bOmit)
 			continue;
-		if (vo->Type() == OBJTP_PLANET || vo->Type() == OBJTP_STAR)
+		if (vo->Type() == OBJTP_PLANET) {
+			if (auto *pl = dynamic_cast<VkVPlanet *>(vo)) {
+				const DWORD nBase = pl->GetBaseCount();
+				for (DWORD i = 0; i < nBase; ++i) {
+					VkVBase *base = pl->GetBaseByIndex(i);
+					if (!base || !base->IsActive() || base->bOmit)
+						continue;
+					float zmin = 1e9f, zmax = 0.0f, dmin = 1e9f;
+					if (base->GetMinMaxDistance(&zmin, &zmax, &dmin)) {
+						nearpt = std::min(nearpt, zmin);
+						farpt = std::max(farpt, zmax);
+						neardist = std::min(neardist, dmin);
+					}
+				}
+			}
+			continue;
+		}
+		if (vo->Type() == OBJTP_STAR)
 			continue;
 
 		float zmin = 1e9f, zmax = 0.0f, dmin = 1e9f;

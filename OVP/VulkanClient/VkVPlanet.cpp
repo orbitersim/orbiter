@@ -6,6 +6,8 @@
 // ==============================================================
 
 #include "VkVPlanet.h"
+#include "VkBeaconArray.h"
+#include "VkVBase.h"
 #include "VkSurfMgr2.h"
 #include "VkCloudMgr2.h"
 #include "VkTileMgr.h"
@@ -177,6 +179,7 @@ void VkVPlanet::GlobalInit(oapi::VulkanClient *gc)
 
 void VkVPlanet::GlobalExit(oapi::VulkanClient *gc)
 {
+	VkBeaconArray::GlobalExit(gc);
 	VkTileManager::GlobalExit(gc);
 
 	if (gc) {
@@ -333,11 +336,24 @@ VkVPlanet::VkVPlanet(OBJHANDLE _hObj, const VkScene *scene)
 	if (!bHasTextures)
 		VkLogWarn("VkVPlanet: surface textures not found for '%s'", GetName());
 
+	const DWORD nbase = oapiGetBaseCount(_hObj);
+	vbase.resize(nbase);
+	if (nbase > 0 && g_vkConfig && g_vkConfig->PreLBaseVis != 0) {
+		if (VESSEL *hVes = oapiGetFocusInterface(); hVes && _hObj == hVes->GetSurfaceRef()) {
+			VkLogAlw("VkVPlanet(%s): PreLoading %u Base Visuals", GetName(), nbase);
+			for (DWORD i = 0; i < nbase; ++i) {
+				if (OBJHANDLE hBase = oapiGetBaseByIndex(_hObj, i))
+					vbase[i] = std::make_unique<VkVBase>(hBase, scn, this);
+			}
+		}
+	}
+
 	UpdateBoundingBox();
 }
 
 VkVPlanet::~VkVPlanet()
 {
+	vbase.clear();
 	ringmgr.reset();
 	cloudmgr.reset();
 	surfmgr.reset();
@@ -588,6 +604,24 @@ void VkVPlanet::Activate(bool isactive)
 	}
 }
 
+void VkVPlanet::ReOrigin(VECTOR3 global_pos)
+{
+	VkVObject::ReOrigin(global_pos);
+	for (auto &vb : vbase) {
+		if (vb)
+			vb->ReOrigin(global_pos);
+	}
+}
+
+VkVBase *VkVPlanet::GetBaseByHandle(OBJHANDLE hBase) const
+{
+	for (const auto &vb : vbase) {
+		if (vb && vb->Object() == hBase)
+			return vb.get();
+	}
+	return nullptr;
+}
+
 bool VkVPlanet::Update(bool bMainScene)
 {
 	if (!active)
@@ -607,6 +641,39 @@ bool VkVPlanet::Update(bool bMainScene)
 		const uint32_t rres = (patchres <= 3) ? 0u : ((patchres <= 4) ? 1u : 2u);
 		ringmgr->SetMeshRes(rres);
 	}
+
+	if (!vbase.empty() && scn) {
+		const VECTOR3 camGPos = scn->GetCameraGPos();
+		const double scale = double(scn->GetViewH()) / std::max(1e-6, scn->GetTanAp());
+		for (DWORD i = 0; i < DWORD(vbase.size()); ++i) {
+			OBJHANDLE hBase = oapiGetBaseByIndex(hObj, i);
+			if (!hBase)
+				continue;
+			VECTOR3 pos{ 0.0, 0.0, 0.0 };
+			oapiGetGlobalPos(hBase, &pos);
+			const double rad = oapiGetSize(hBase);
+			const double d = std::max(1e-3, length(pos - camGPos));
+			const double apprad = rad * scale / d;
+
+			if (bMainScene) {
+				if (vbase[i]) {
+					if (apprad < 1.0)
+						vbase[i].reset();
+				} else if (apprad > 2.0) {
+					vbase[i] = std::make_unique<VkVBase>(hBase, scn, this);
+				}
+			}
+
+			if (vbase[i]) {
+				if (apprad < 1.0)
+					vbase[i]->Activate(false);
+				else if (apprad > 2.0)
+					vbase[i]->Activate(true);
+				vbase[i]->Update(bMainScene);
+			}
+		}
+	}
+
 	return true;
 }
 
@@ -761,6 +828,10 @@ void VkVPlanet::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 		ensureShaderRead(cloudMicroNorm);
 		for (int i = 0; i < 3; ++i)
 			ensureShaderRead(microCfg.levels[i].tex);
+		for (auto &vb : vbase) {
+			if (vb && vb->IsActive())
+				vb->PrepareRender(cmd, frameIdx, internalPass);
+		}
 	}
 
 	if (ringmgr) {
@@ -841,6 +912,11 @@ bool VkVPlanet::Render(VkCommandBuffer cmd)
 		surfmgr->Render(cmd, size, std::min(patchres, 8), bUseZBuf ? VkPlanetPass::SurfaceZ : VkPlanetPass::SurfaceNoZ);
 	}
 
+	if (!vbase.empty()) {
+		RenderBaseSurfaces(cmd);
+		RenderBaseStructures(cmd);
+	}
+
 	if (cloudvis & 2u) {
 		if (cloudmgr2) {
 			MATRIX4 dmCloud = dmWorld;
@@ -859,6 +935,38 @@ bool VkVPlanet::Render(VkCommandBuffer cmd)
 		const_cast<VkScene *>(scn)->PopCameraFrustumLimits();
 
 	return true;
+}
+
+void VkVPlanet::RenderBaseSurfaces(VkCommandBuffer cmd)
+{
+	if (!scn || hObj != oapiCameraProxyGbody())
+		return;
+	if (!(scn->GetRenderFlags() & 0x20u))
+		return;
+
+	for (auto &vb : vbase) {
+		if (vb && vb->IsActive()) {
+			vb->RenderSurface(cmd);
+			vb->RenderRunwayLights(cmd);
+		}
+	}
+}
+
+void VkVPlanet::RenderBaseStructures(VkCommandBuffer cmd)
+{
+	if (!scn || hObj != oapiCameraProxyGbody())
+		return;
+	if (!(scn->GetRenderFlags() & 0x20u))
+		return;
+
+	for (auto &vb : vbase) {
+		if (vb && vb->IsActive())
+			vb->RenderStructures(cmd);
+	}
+	for (auto &vb : vbase) {
+		if (vb && vb->IsActive())
+			vb->RenderColliders(cmd);
+	}
 }
 
 void VkVPlanet::RenderDot(VkCommandBuffer cmd)

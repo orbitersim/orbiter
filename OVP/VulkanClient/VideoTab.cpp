@@ -578,9 +578,11 @@ INT_PTR VideoTab::AdvancedDlgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 			SendDlgItemMessageA(hWnd, IDC_VK_DBGLVL, CB_ADDSTRING, 0, (LPARAM)dbgLabels[i]);
 		SendDlgItemMessageA(hWnd, IDC_VK_DBGLVL, CB_SETCURSEL, std::clamp(g_vkConfig->DebugLvl, 0, 4), 0);
 
-		SendDlgItemMessageA(hWnd, IDC_VK_FLATS,      BM_SETCHECK, g_vkConfig->bFlats ? BST_CHECKED : BST_UNCHECKED, 0);
-		SendDlgItemMessageA(hWnd, IDC_VK_VALIDATION, BM_SETCHECK, g_vkConfig->ValidationLayers ? BST_CHECKED : BST_UNCHECKED, 0);
-		SendDlgItemMessageA(hWnd, IDC_VK_FPSLIMIT,   BM_SETCHECK, g_vkConfig->EnableLimiter ? BST_CHECKED : BST_UNCHECKED, 0);
+		SendDlgItemMessageA(hWnd, IDC_VK_FLATS,         BM_SETCHECK, g_vkConfig->bFlats             ? BST_CHECKED : BST_UNCHECKED, 0);
+		SendDlgItemMessageA(hWnd, IDC_VK_BASEVIS,       BM_SETCHECK, g_vkConfig->PreLBaseVis        ? BST_CHECKED : BST_UNCHECKED, 0);
+		SendDlgItemMessageA(hWnd, IDC_VK_SHOW_BASE_COL, BM_SETCHECK, g_vkConfig->bShowBaseColliders ? BST_CHECKED : BST_UNCHECKED, 0);
+		SendDlgItemMessageA(hWnd, IDC_VK_VALIDATION,    BM_SETCHECK, g_vkConfig->ValidationLayers   ? BST_CHECKED : BST_UNCHECKED, 0);
+		SendDlgItemMessageA(hWnd, IDC_VK_FPSLIMIT,      BM_SETCHECK, g_vkConfig->EnableLimiter      ? BST_CHECKED : BST_UNCHECKED, 0);
 
 		char fpsBuf[32];
 		std::snprintf(fpsBuf, sizeof(fpsBuf), "%.0f", g_vkConfig->FrameRate);
@@ -624,9 +626,11 @@ INT_PTR VideoTab::AdvancedDlgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 					VkLogSetLevel(dbgIdx);
 				}
 
-				g_vkConfig->bFlats           = (SendDlgItemMessageA(hWnd, IDC_VK_FLATS,      BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
-				g_vkConfig->ValidationLayers = (SendDlgItemMessageA(hWnd, IDC_VK_VALIDATION, BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
-				g_vkConfig->EnableLimiter    = (SendDlgItemMessageA(hWnd, IDC_VK_FPSLIMIT,   BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
+				g_vkConfig->bFlats             = (SendDlgItemMessageA(hWnd, IDC_VK_FLATS,         BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
+				g_vkConfig->PreLBaseVis        = (SendDlgItemMessageA(hWnd, IDC_VK_BASEVIS,       BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
+				g_vkConfig->bShowBaseColliders = (SendDlgItemMessageA(hWnd, IDC_VK_SHOW_BASE_COL, BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
+				g_vkConfig->ValidationLayers   = (SendDlgItemMessageA(hWnd, IDC_VK_VALIDATION,    BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
+				g_vkConfig->EnableLimiter      = (SendDlgItemMessageA(hWnd, IDC_VK_FPSLIMIT,      BM_GETCHECK, 0, 0) == BST_CHECKED) ? 1 : 0;
 
 				char fpsBuf[32] = {};
 				GetWindowTextA(GetDlgItem(hWnd, IDC_VK_FPSVAL), fpsBuf, sizeof(fpsBuf));

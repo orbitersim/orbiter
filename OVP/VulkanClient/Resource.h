@@ -27,5 +27,7 @@
 #define IDC_VK_FPSVAL                   2006 ///< Target frame-rate edit box
 #define IDC_VK_DBGLVL                   2007 ///< Log verbosity combo box
 #define IDC_VK_DEVINFO                  2008 ///< Selected physical device summary label
+#define IDC_VK_BASEVIS                  2009 ///< Pre-load surface base visuals checkbox
+#define IDC_VK_SHOW_BASE_COL            2010 ///< Show base structure collision meshes checkbox
 
 #endif // !__VKCLIENT_RESOURCE_H

@@ -47,6 +47,8 @@ public:
 	uint32_t GraphicsQueueFamily() const { return graphicsFamily; }
 	uint32_t PresentQueueFamily() const { return presentFamily; }
 	const VkPhysicalDeviceProperties &Properties() const { return physicalDevice.properties; }
+	float MaxPointSize() const { return maxPointSize; }
+	bool LargePointsEnabled() const { return largePointsEnabled; }
 	bool ValidationEnabled() const { return validationEnabled; }
 
 private:
@@ -65,6 +67,8 @@ private:
 	VkQueue presentQueue = VK_NULL_HANDLE;
 	uint32_t graphicsFamily = 0;
 	uint32_t presentFamily = 0;
+	float maxPointSize = 1.0f;
+	bool largePointsEnabled = false;
 	bool validationEnabled = false;
 };
 

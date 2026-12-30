@@ -98,6 +98,7 @@ public:
 
 	VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, bool asTemplate = false);
 	VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl);
+	VkMesh(oapi::VulkanClient *gclient, DWORD nGroups, const MESHGROUPEX **hGroup, const SURFHANDLE *hSurf);
 	~VkMesh();
 
 	VkMesh(const VkMesh &) = delete;
@@ -123,6 +124,7 @@ public:
 	bool IsGroupAdditive(DWORD grpIdx) const;
 
 	bool SetTexture(DWORD texidx, SURFHANDLE surf);
+	void SetTexMixture(DWORD ntex, float mix);
 	void SetMFDScreenId(DWORD grpIdx, WORD id);
 
 	int SetMaterial(const MATERIAL *mat, DWORD matidx, bool updateStatus = true);
@@ -168,6 +170,33 @@ public:
 	 */
 	void SyncDynamicBuffers(uint32_t frameIdx);
 
+	void RenderBase(
+		VkCommandBuffer cmd,
+		uint32_t frameIdx,
+		class VkMeshRenderer *renderer,
+		const struct VkMeshDrawUBO &templateUbo,
+		bool underShadow) const;
+
+	void RenderBaseTile(
+		VkCommandBuffer cmd,
+		uint32_t frameIdx,
+		class VkMeshRenderer *renderer,
+		const struct VkMeshDrawUBO &templateUbo,
+		bool nightLights) const;
+
+	void RenderWireframe(
+		VkCommandBuffer cmd,
+		class VkMeshRenderer *renderer,
+		const oapi::FMATRIX4 &mWVP,
+		const oapi::FVECTOR4 &color) const;
+
+	void ComputeMinMaxDistance(
+		const oapi::FMATRIX4 &mWV,
+		const oapi::FVECTOR4 *fov,
+		float *zmin,
+		float *zmax,
+		float *dmin) const;
+
 	/**
 	 * \brief Bind vertex & index buffers for a group and issue vkCmdDrawIndexed.
 	 */
@@ -186,6 +215,12 @@ private:
 	void RecomputeMeshBBox();
 	void UpdateFlags();
 	void RetireGroupBuffer(VkGpuBuffer &buf) const;
+	void InvalidateWireframeCache() const;
+
+	mutable VkGpuBuffer wireVb{};
+	mutable VkGpuBuffer wireIb{};
+	mutable uint32_t wireIdxCount = 0;
+	mutable bool wireReady = false;
 
 	oapi::VulkanClient *gc = nullptr;
 	std::vector<GroupRec> groups;

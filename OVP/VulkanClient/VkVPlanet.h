@@ -15,20 +15,24 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 class VkSurfManager2;
 class VkCloudManager2;
 class VkSurfManager;
 class VkCloudManager;
 class VkRingManager;
+class VkVBase;
 class VkSurfNative;
 class VkPad;
 
 /**
  * \brief Visual representation of a planet or moon supporting v2 quadtree and v1 .tex
- * surface/cloud engines, planetary rings, microtextures, and distant billboard fallback.
+ * surface/cloud engines, planetary rings, microtextures, surface bases, and distant billboard fallback.
  */
 class VkVPlanet : public VkVObject {
+	friend class VkVBase;
+
 public:
 	VkVPlanet(OBJHANDLE _hObj, const VkScene *scene);
 	~VkVPlanet() override;
@@ -37,6 +41,7 @@ public:
 	static void GlobalExit(oapi::VulkanClient *gc);
 
 	void Activate(bool isactive) override;
+	void ReOrigin(VECTOR3 global_pos) override;
 	bool Update(bool bMainScene) override;
 	void UpdateBoundingBox() override;
 	void CheckResolution() override;
@@ -44,6 +49,11 @@ public:
 	void PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool internalPass) override;
 	bool Render(VkCommandBuffer cmd) override;
 	void RenderDot(VkCommandBuffer cmd) override;
+
+	DWORD GetBaseCount() const { return DWORD(vbase.size()); }
+	VkVBase *GetBaseByIndex(DWORD idx) const { return (idx < vbase.size()) ? vbase[idx].get() : nullptr; }
+	VkVBase *GetBaseByHandle(OBJHANDLE hBase) const;
+	int GetTileVer() const { return tilever; }
 
 	bool GetElevation(double lng, double lat, double *outElev) const;
 
@@ -90,6 +100,8 @@ private:
 	void ParsePlanetConfig(const char *fname);
 	void LoadAtmoConfig();
 	void LoadMicroTextures();
+	void RenderBaseSurfaces(VkCommandBuffer cmd);
+	void RenderBaseStructures(VkCommandBuffer cmd);
 
 	static VkSurfNative *dotTex;
 	static VkGpuBuffer dotVb;
@@ -102,6 +114,7 @@ private:
 	std::unique_ptr<VkSurfManager> surfmgr;
 	std::unique_ptr<VkCloudManager> cloudmgr;
 	std::unique_ptr<VkRingManager> ringmgr;
+	std::vector<std::unique_ptr<VkVBase>> vbase;
 
 	MicroTexConfig microCfg{};
 	double cloudMicroAlt0 = 0.0;

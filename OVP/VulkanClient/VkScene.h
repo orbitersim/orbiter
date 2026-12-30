@@ -143,6 +143,7 @@ public:
 	void BeginPass(DWORD dwPass);
 	void PopPass();
 	DWORD GetRenderPass() const;
+	DWORD GetRenderFlags() const { return dwRenderFlags; }
 
 	bool IsVisibleInCamera(const oapi::FVECTOR3 *pCnt, float radius) const;
 	bool WorldToScreenSpace(const VECTOR3 &wpos, oapi::IVECTOR2 *pt, const oapi::FMATRIX4 *pVP = nullptr, float clip = 1.0f) const;
@@ -211,6 +212,7 @@ private:
 	std::stack<DWORD> PassStack;
 
 	CAMERA Camera{};
+	DWORD dwRenderFlags = 0xFFFFFFFFu;
 	VkSun sunLight{};
 	VECTOR3 sky_color{ 0.0, 0.0, 0.0 };
 	double bglvl = 0.0;
