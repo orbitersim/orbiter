@@ -143,14 +143,14 @@ ISound::ISound(ma_engine* engine,
     if (ma_result r = ma_sound_init_from_file(
             engine,
             filename,
-            MA_SOUND_FLAG_STREAM,
+            MA_SOUND_FLAG_STREAM |
+            (looped ? MA_SOUND_FLAG_LOOPING : 0),
             nullptr,
             nullptr,
             &m_sound); r != MA_SUCCESS) {
         throw "Failed to load sound";
     }
 
-    ma_sound_set_looping(&m_sound, looped);
     ma_sound_set_pan(&m_sound, 0.0f);
 
     m_state = State::PAUSED;
