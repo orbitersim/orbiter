@@ -10,8 +10,8 @@
 #include "miniaudio.h"
 #include <list>
 
-// The "Audio debug" ImGui window uses Orbiter's ImGui dialog API, which Orbiter added after the
-// 2024 release; an XRSound.dll that contains it does not load in Orbiter 2024. CMake defines
+// The "Audio debug" ImGui window uses Orbiter's ImGui dialog API, which Orbiter added in the
+// 2026 release; an XRSound.dll that contains it does not load in Orbiter 2024. CMake defines
 // XRSOUND_DEBUG_GUI for Debug builds only (configure with -DXRSOUND_DEBUG_GUI=OFF to leave it out
 // of a Debug build too). The window must never ship in a Release build.
 #if defined(XRSOUND_DEBUG_GUI) && defined(NDEBUG)

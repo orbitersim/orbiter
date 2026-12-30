@@ -1,22 +1,19 @@
 name: Release
 
-on: 
-  workflow_dispatch:
-    inputs:
-      version:
-        required: true
-        type: string
-        default: 2024.1.0
-        description: Release tag. Recommended format year.month.version
+on:
+  push:
+    tags:
+      - "2[0-9][0-9][0-9]"
+      - "2[0-9][0-9][0-9]-rc*"
 
-run-name: Release ${{ inputs.version }}
+run-name: Release ${{ github.ref_name }}
 
 permissions:
   actions: read
   contents: write
 
 env:
-  artifact-name: Orbiter-${{ inputs.version }}.zip
+  artifact-name: Orbiter-${{ github.ref_name }}.zip
 
 jobs:
   build:
@@ -38,31 +35,65 @@ jobs:
     permissions:
       actions: read
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x64, x86]
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_ACCESS_SECRET_KEY }}
+      AWS_DEFAULT_REGION: auto
     steps:
     - uses: actions/download-artifact@v8
+
+    - uses: actions/cache@v4
+      id: cache-textures
+      name: Cache Texture Package
       with:
-        name: Orbiter-x86
-        path: Orbiter-x86
+        path: ./Orbiter-textures.zip
+        key: ${{ runner.os }}-orbiter-textures
+        save-always: true
 
-    - uses: actions/download-artifact@v8
-      with:
-        name: Orbiter-x64
-        path: Orbiter-x64
+    - name: Download textures
+      if: steps.cache-textures.outputs.cache-hit != 'true'
+      run: curl --silent -O https://cdn.openorbiter.space/orbiter-releases/Orbiter-textures.zip
 
-    - run: |
-        find .
-        mv Orbiter-x86/Orbiter.zip Orbiter-x86.zip
-        mv Orbiter-x64/Orbiter.zip Orbiter-x64.zip
+    - run: mkdir orbiter
 
-    - name: "Create nightly release"
+    - name: Unpack textures
+      run: 7z x Orbiter-textures.zip -oorbiter
+
+    - name: Overlay build
+      run: 7z x Orbiter-${{matrix.architecture}}/Orbiter.zip -aoa -oorbiter
+
+    - run: dir orbiter
+
+    - name: Create package
+      working-directory: orbiter
+      run: 7z a Orbiter-${{ github.ref_name }}-${{matrix.architecture}}.zip .
+
+    - run: aws s3 cp ./orbiter/Orbiter-${{ github.ref_name }}-${{ matrix.architecture }}.zip s3://${{ vars.R2_BUCKET_NAME }}/orbiter-releases/ --endpoint-url https://${{ secrets.R2_BUCKET_ID }}.r2.cloudflarestorage.com
+
+  publish:
+    name: Publish
+    needs: [package]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+    - name: "Create Release"
       uses: softprops/action-gh-release@v3
       with:
-        body: https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ inputs.version }}.zip
-        tag_name: ${{ inputs.version }}
+        body: |
+          # Orbiter ${{ github.ref_name }}
+
+          Orbiter releases are over 2GB in size and therefore cannot be hosted on GitHub directly. Download Orbiter ${{ github.ref_name }} from the CDN links:
+
+          https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ github.ref_name }}-x64.zip (64-bit)
+          https://cdn.openorbiter.space/orbiter-releases/Orbiter-${{ github.ref_name }}-x86.zip (32-bit)
+        tag_name: ${{ github.ref_name }}
         prerelease: false
         make_latest: true
         target_commitish: ${{ github.sha }}
-        name: Orbiter ${{ inputs.version }}
-        files: |
-          Orbiter-x86.zip
-          Orbiter-x64.zip
+        name: Orbiter ${{ github.ref_name }}
