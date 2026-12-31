@@ -65,7 +65,11 @@ private:
 	VkQueue presentQueue = VK_NULL_HANDLE;
 	uint32_t graphicsFamily = 0;
 	uint32_t presentFamily = 0;
+	uint32_t currentFrame = 3;
 	bool validationEnabled = false;
 };
+
+extern VmaAllocator g_vmaAlloc;
+extern VkDevice g_vkDevice;
 
 #endif // !__VKCLIENT_VKCONTEXT_H

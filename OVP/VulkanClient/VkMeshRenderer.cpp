@@ -11,6 +11,7 @@
 #include "VkVertex.h"
 #include "VulkanClient.h"
 #include "VkLog.h"
+#include "VkAbstract.h"
 #include "Shaders/BillboardVertSpv.h"
 #include "Shaders/BillboardFragSpv.h"
 #include "Shaders/MeshBasicVertSpv.h"
@@ -18,6 +19,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+
+extern slmBuffer* g_pSceneConstUBO;
+
+g_sPipelines g_Pipelines = {};
+g_sDescLo g_DescLo = {};
 
 namespace {
 
@@ -75,6 +81,9 @@ void VkMeshRenderer::Destroy()
 		const VkDevice dev = ctx->Device();
 		DestroyPipelines();
 
+		for (auto &x : g_Layouts) vkDestroyDescriptorSetLayout(dev, x, nullptr);
+		g_Layouts.clear();
+
 		for (FrameResources &fr : frames) {
 			for (UboChunk &c : fr.uboChunks)
 				c.buf.Destroy(*ctx);
@@ -118,6 +127,10 @@ void VkMeshRenderer::Destroy()
 			vkDestroySampler(dev, samplerClamp, nullptr);
 			samplerClamp = VK_NULL_HANDLE;
 		}
+		if (samplerPoint != VK_NULL_HANDLE) {
+			vkDestroySampler(dev, samplerPoint, nullptr);
+			samplerPoint = VK_NULL_HANDLE;
+		}
 	}
 
 	cachedColorFmt = VK_FORMAT_UNDEFINED;
@@ -137,16 +150,36 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	const bool hasAniso = (props.limits.maxSamplerAnisotropy >= 1.0f);
 	const float anisoLevel = hasAniso ? std::min(8.0f, props.limits.maxSamplerAnisotropy) : 1.0f;
 
-	auto makeSampler = [&](VkSamplerAddressMode addr, VkSampler &out) -> bool {
+
+	VkDescriptorPoolSize uboPoolSize[3];
+	uboPoolSize[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+	uboPoolSize[0].descriptorCount = 128;
+	uboPoolSize[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	uboPoolSize[1].descriptorCount = 128;
+	uboPoolSize[2].type = VK_DESCRIPTOR_TYPE_SAMPLER;
+	uboPoolSize[2].descriptorCount = 128;
+
+	VkDescriptorPoolCreateInfo uboPci{};
+	uboPci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	uboPci.maxSets = 128;
+	uboPci.poolSizeCount = std::size(uboPoolSize);
+	uboPci.pPoolSizes = uboPoolSize;
+	if (vkCreateDescriptorPool(dev, &uboPci, nullptr, &uboDescPool) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreateDescriptorPool(ubo) failed");
+		return false;
+	}
+
+
+	auto makeSampler = [&](VkSamplerAddressMode addr, VkFilter flt, bool bAniso, VkSampler &out) -> bool {
 		VkSamplerCreateInfo sci{};
 		sci.sType            = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-		sci.magFilter        = VK_FILTER_LINEAR;
-		sci.minFilter        = VK_FILTER_LINEAR;
+		sci.magFilter        = flt;
+		sci.minFilter        = flt;
 		sci.mipmapMode       = VK_SAMPLER_MIPMAP_MODE_LINEAR;
 		sci.addressModeU     = addr;
 		sci.addressModeV     = addr;
 		sci.addressModeW     = addr;
-		sci.anisotropyEnable = hasAniso ? VK_TRUE : VK_FALSE;
+		sci.anisotropyEnable = (bAniso && hasAniso) ? VK_TRUE : VK_FALSE;
 		sci.maxAnisotropy    = anisoLevel;
 		sci.minLod           = 0.0f;
 		sci.maxLod           = VK_LOD_CLAMP_NONE;
@@ -154,12 +187,107 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 		return vkCreateSampler(dev, &sci, nullptr, &out) == VK_SUCCESS;
 	};
 
-	if (!makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT, samplerWrap) ||
-	    !makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, samplerClamp))
+	if (!makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_FILTER_LINEAR, true, samplerWrap) ||
+	    !makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_FILTER_LINEAR, true, samplerClamp) ||
+		!makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_FILTER_NEAREST, false, samplerPoint))
 	{
 		VkLogErr("VkMeshRenderer: failed to create samplers");
 		return false;
 	}
+
+	//
+	// Create sampler layouts for vessel pipelines --------------------------------------------------------------------
+	//
+	std::vector<gcSmpDesc> sampler;
+	sampler.push_back({ 0, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Diffuse map
+	sampler.push_back({ 1, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Normal map
+	sampler.push_back({ 2, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Emission map
+	g_Pipelines.Simplified.loSampler = slmCreateSamplerLayout(dev, sampler);
+	g_Pipelines.Simplified.setSampler = slmCreateDescriptorSet(dev, g_Pipelines.Simplified.loSampler, uboDescPool);
+	
+
+	sampler.clear();
+	sampler.push_back({ 0, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Diffuse map
+	sampler.push_back({ 1, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Smoothness map
+	sampler.push_back({ 2, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Metalness map
+	sampler.push_back({ 3, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Normal map
+	sampler.push_back({ 4, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Emission map
+	sampler.push_back({ 5, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Heat map
+	g_Pipelines.Metalness.loSampler = slmCreateSamplerLayout(dev, sampler);
+	g_Pipelines.Metalness.setSampler = slmCreateDescriptorSet(dev, g_Pipelines.Metalness.loSampler, uboDescPool);
+
+	
+	sampler.clear();
+	sampler.push_back({ 0, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Diffuse map
+	sampler.push_back({ 1, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Smoothness map
+	sampler.push_back({ 2, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Metalness map
+	sampler.push_back({ 3, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Normal map
+	sampler.push_back({ 4, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Emission map
+	sampler.push_back({ 5, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Heat map
+	sampler.push_back({ 6, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Specular map
+	sampler.push_back({ 7, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Translucence map
+	sampler.push_back({ 8, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Transmittance map
+	g_Pipelines.Metalness2.loSampler = slmCreateSamplerLayout(dev, sampler);
+	g_Pipelines.Metalness2.setSampler = slmCreateDescriptorSet(dev, g_Pipelines.Metalness2.loSampler, uboDescPool);
+
+	
+	//
+	// Create texture layouts for vessel pipelines --------------------------------------------------------------------
+	//
+	std::vector<gcLayoutDesc> texLo;
+	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Diffuse
+	texLo.push_back({ 1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Normal
+	texLo.push_back({ 2, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Emission
+	texLo.push_back({ 3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Texture toggles
+	g_DescLo.Simplified = slmCreateLayout(dev, texLo); // DirectX 7 compatibility shader
+	g_Pipelines.Simplified.loTexture = g_DescLo.Simplified;
+
+	texLo.clear();
+	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Diffuse
+	texLo.push_back({ 1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Smoothness
+	texLo.push_back({ 2, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Metalness
+	texLo.push_back({ 3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Normal
+	texLo.push_back({ 4, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Emission
+	texLo.push_back({ 5, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Heat map
+	texLo.push_back({ 6, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Texture toggles
+	g_DescLo.Metalness = slmCreateLayout(dev, texLo);
+	g_Pipelines.Metalness.loTexture = g_DescLo.Metalness;
+
+	texLo.clear();
+	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Diffuse
+	texLo.push_back({ 1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Smoothness
+	texLo.push_back({ 2, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Metalness
+	texLo.push_back({ 3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Normal
+	texLo.push_back({ 4, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Emission
+	texLo.push_back({ 5, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Heat map
+	texLo.push_back({ 6, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Specular map
+	texLo.push_back({ 7, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Translucence map
+	texLo.push_back({ 8, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Transmittance map
+	texLo.push_back({ 9, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Texture toggles
+	g_DescLo.Metalness2 = slmCreateLayout(dev, texLo);
+	g_Pipelines.Metalness2.loTexture = g_DescLo.Metalness2;
+
+
+	// ShadowMap and shadow data
+	//
+	texLo.clear();
+	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT }); // Shadow Map
+	texLo.push_back({ 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Shadow data
+	g_DescLo.Shadow = slmCreateLayout(dev, texLo);
+
+
+	/*
+	std::vector<gcLayoutDesc> perMesh;
+	//SceneData
+	perMesh.push_back({ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
+	//MeshMaterials
+	perMesh.push_back({ 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
+	//LocalLights
+	perMesh.push_back({ 2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
+	g_Pipelines.MainUBOLayout = slmCreateLayout(dev, perMesh);
+	*/
+
+
 
 	VkDescriptorSetLayoutBinding uboBinding{};
 	uboBinding.binding         = 0;
@@ -191,20 +319,10 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 		return false;
 	}
 
-	VkDescriptorPoolSize uboPoolSize{};
-	uboPoolSize.type            = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-	uboPoolSize.descriptorCount = 128;
-
-	VkDescriptorPoolCreateInfo uboPci{};
-	uboPci.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-	uboPci.maxSets       = 128;
-	uboPci.poolSizeCount = 1;
-	uboPci.pPoolSizes    = &uboPoolSize;
-	if (vkCreateDescriptorPool(dev, &uboPci, nullptr, &uboDescPool) != VK_SUCCESS) {
-		VkLogErr("VkMeshRenderer: vkCreateDescriptorPool(ubo) failed");
-		return false;
-	}
-
+	
+	//
+	// Generic mesh pipeline ----------------------------------------------------
+	//
 	const VkDescriptorSetLayout meshSets[2] = { uboSetLayout, texSetLayout };
 	VkPipelineLayoutCreateInfo meshPlci{};
 	meshPlci.sType          = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -215,6 +333,9 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 		return false;
 	}
 
+	//
+	// Billboard pipeline ----------------------------------------------------
+	//
 	VkPushConstantRange bbRange{};
 	bbRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	bbRange.offset     = 0;
@@ -228,6 +349,36 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	bbPlci.pPushConstantRanges    = &bbRange;
 	if (vkCreatePipelineLayout(dev, &bbPlci, nullptr, &billboardPipeLayout) != VK_SUCCESS) {
 		VkLogErr("VkMeshRenderer: vkCreatePipelineLayout(billboard) failed");
+		return false;
+	}
+
+
+	//
+	// Simplified vessel pipeline ----------------------------------------------------
+	//
+	auto &pipe = g_Pipelines.Simplified;
+
+	VkDescriptorSetLayout vesselSets[5];
+	vesselSets[VkMeshSets::Scene] = slmBuffer::layout;
+	vesselSets[VkMeshSets::Materials] = slmBuffer::layout;
+	vesselSets[VkMeshSets::Textures] = pipe.loTexture;
+	vesselSets[VkMeshSets::Samplers] = pipe.loSampler;
+	vesselSets[VkMeshSets::Lights] = slmBuffer::layout;
+
+	VkPushConstantRange vesselPush = {};
+	vesselPush.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+	vesselPush.offset = 0;
+	vesselPush.size = sizeof(VkMeshDrawPC);
+
+	VkPipelineLayoutCreateInfo vesselPlci{};
+	vesselPlci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+	vesselPlci.setLayoutCount = std::size(vesselSets);
+	vesselPlci.pSetLayouts = vesselSets;
+	vesselPlci.pPushConstantRanges = &vesselPush;
+	vesselPlci.pushConstantRangeCount = 1;
+
+	if (vkCreatePipelineLayout(dev, &vesselPlci, nullptr, &pipe.pipelineLayout) != VK_SUCCESS) {
+		VkLogErr("VkMeshRenderer: vkCreatePipelineLayout(mesh) failed");
 		return false;
 	}
 
@@ -387,13 +538,33 @@ bool VkMeshRenderer::EnsurePipelines()
 		{ 1, 0, VK_FORMAT_R32G32_SFLOAT,    offsetof(VkNMVERTEX, tu) }
 	};
 
-	const bool ok =
+	bool ok =
 		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, true,  true,  VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeOpaque) &&
 		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, true,  false, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeTranslucent) &&
 		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, true,  false, VK_BLEND_FACTOR_ONE,                 pipeAdditive) &&
 		buildPipe(meshVs, meshFs, meshPipeLayout, 4, meshAttrs, false, false, VK_BLEND_FACTOR_ONE,                 pipeHud) &&
 		buildPipe(bbVs,   bbFs,   billboardPipeLayout, 2, bbAttrs, false, false, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeBillboard);
 
+
+	VkShaderModule simpleVs = VkLoadShader(dev, "Modules/glsl/MeshVessel.vert.spv");
+	VkShaderModule simpleFs = VkLoadShader(dev, "Modules/glsl/MeshVessel.frag.spv");
+
+	std::vector<VkPipeline> sV(4);
+	auto &vpl = g_Pipelines.Simplified.pipelineLayout;
+
+	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, true, true, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, sV[0]);
+	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, true, false, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, sV[1]);
+	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, true, false, VK_BLEND_FACTOR_ONE, sV[2]);
+	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, false, false, VK_BLEND_FACTOR_ONE, sV[3]);
+
+	g_Pipelines.Simplified.variants[VkMeshPass::Opaque] = sV[0];
+	g_Pipelines.Simplified.variants[VkMeshPass::Translucent] = sV[1];
+	g_Pipelines.Simplified.variants[VkMeshPass::Additive] = sV[2];
+	g_Pipelines.Simplified.variants[VkMeshPass::HudOverlay] = sV[3];
+
+
+	vkDestroyShaderModule(dev, simpleVs, nullptr);
+	vkDestroyShaderModule(dev, simpleFs, nullptr);
 	vkDestroyShaderModule(dev, meshVs, nullptr);
 	vkDestroyShaderModule(dev, meshFs, nullptr);
 	vkDestroyShaderModule(dev, bbVs, nullptr);
@@ -401,6 +572,7 @@ bool VkMeshRenderer::EnsurePipelines()
 
 	if (!ok) {
 		VkLogErr("VkMeshRenderer: graphics pipeline creation failed");
+		assert(false);
 		DestroyPipelines();
 		return false;
 	}
@@ -427,6 +599,14 @@ void VkMeshRenderer::DestroyPipelines()
 	killPipe(pipeAdditive);
 	killPipe(pipeHud);
 	killPipe(pipeBillboard);
+
+	for (auto &x : g_Pipelines.Simplified.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
+	for (auto &x : g_Pipelines.Metalness.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
+	for (auto &x : g_Pipelines.Metalness2.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
+
+	g_Pipelines.Simplified.variants.clear();
+	g_Pipelines.Metalness.variants.clear();
+	g_Pipelines.Metalness2.variants.clear();
 }
 
 void VkMeshRenderer::BeginFrame(uint32_t frameIdx)
@@ -632,6 +812,7 @@ bool VkMeshRenderer::DrawMeshGroup(
 	if (!AllocateUboSlot(frameIdx, ubo, uboSet, dynOffset))
 		return false;
 
+	//jarmonik:  As fas as I can tell, Orbiter never uses CLAMP sampler. Always WRAP
 	VkDescriptorSet texSet = GetOrCreateTexDescriptorSet(frameIdx, texView, useWrapSampler);
 	if (texSet == VK_NULL_HANDLE)
 		return false;

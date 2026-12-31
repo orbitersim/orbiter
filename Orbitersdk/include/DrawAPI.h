@@ -188,7 +188,7 @@ namespace oapi {
 	* \brief 32-bit floating point 3D vector type.
 	* \note This structure is compatible with the D3DXVECTOR3 type.
 	*/
-	typedef union FVECTOR3
+	typedef union alignas(16) FVECTOR3
 	{
 		FVECTOR3()
 		{

@@ -11,12 +11,22 @@
 #include "VkPlanetRenderer.h"
 #include "VkVPlanet.h"
 #include "VkVVessel.h"
+#include "VkAbstract.h"
 #include "VulkanClient.h"
 #include "VkSwapchain.h"
+#include "VkConfig.h"
 #include "VkLog.h"
+#include "VkPad.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <sstream>
+#include <string>
+
+slmBuffer* g_pSceneConstUBO = nullptr;
+slmBuffer* g_pLightsUBO = nullptr;
+
+extern oapi::VulkanClient *g_vkClient;
 
 VkScene::VkScene(oapi::VulkanClient *client, DWORD w, DWORD h)
 	: gc(client)
@@ -100,6 +110,8 @@ void VkScene::Initialise()
 			if (OBJHANDLE hBody = oapiGetGbodyByIndex(int(i)))
 				CheckVisual(hBody);
 		}
+
+		ClearLocalLights();
 	}
 }
 
@@ -419,9 +431,170 @@ bool VkScene::UpdateCamVis()
 	return true;
 }
 
+void VkScene::ProcessLocalLights()
+{
+	// Create emitList containing all active local light sources
+	//
+	emitList.clear();
+
+	for (auto vo : RenderList)
+	{
+		if (!vo->IsActive()) continue;
+		if (vo->Type() != OBJTP_VESSEL) continue;
+		VkVVessel *vv = ((VkVVessel*)vo);
+		VESSEL* vessel = vv->GetInterface();
+		uint32_t nemitter = vessel->LightEmitterCount();
+		for (uint32_t j = 0; j < nemitter; j++) {
+			const LightEmitter* em = vessel->GetLightEmitter(j);
+			if (!em->IsActive()) continue;
+			FVECTOR3 pos = TransformCoord(VkVec3(em->GetPosition()), *(vv->MWorld()));
+			FVECTOR3 dir = TransformNormal(VkVec3(em->GetDirection()), *(vv->MWorld()));
+			_emitters emit = { vv, em, pos, dir, 0.0f };
+			emitList.push_back(emit);
+		}	
+	}
+}
+
+// Initialize and clear local lights
+//
+void VkScene::ClearLocalLights()
+{
+	if (LocalLights.size() == 0) LocalLights.resize(nLights);
+	for (auto &x : LocalLights) x.Reset();
+
+	if (!g_pLightsUBO) {
+		uint32_t data[4] = { 0, 0, 0, 0 };
+		uint32_t size = sizeof(VkLight) * LocalLights.size();
+		g_pLightsUBO = new slmBuffer(VkSwapchain::kMaxFramesInFlight, size + sizeof(data), true, "g_pLightsUBO");
+		g_pLightsUBO->Update(data, 16, LocalLights.data(), size);
+	}
+}
+
+
+// Activate nLights for a selected vessel visual
+//
+void VkScene::ActivateLocalLights(VkVVessel *vv, bool bInterior)
+{
+	if (!vv) return;
+
+	FVECTOR3 tgt_pos = VkVec3(vv->PosFromCamera());
+	float rad = vv->GetBoundingSphereRadius();
+	std::vector<const _emitters*> list;
+
+	for (auto &emitter : emitList)
+	{
+		LightEmitter::VISIBILITY vis = emitter.emit->GetVisibility();
+
+		if (vis != LightEmitter::VIS_ALWAYS) {
+			if ((vis == LightEmitter::VIS_COCKPIT) && (bInterior == false)) continue;
+			if ((vis == LightEmitter::VIS_EXTERNAL) && (bInterior == true)) continue;
+		}
+
+		FVECTOR3 dst = tgt_pos - emitter.pos;
+		float dist = length(dst);
+		float dist2 = dist * dist;
+		const double *att = ((PointLight*)emitter.emit)->GetAttenuation();
+		const double intens = ((PointLight*)emitter.emit)->GetIntensity();
+
+		emitter.effectivity = intens / (att[0] + att[1] * dist + att[2] * dist2);
+		if ((dist > (rad * 3.0f)) && (emitter.effectivity < 0.01f)) continue; // Too dim, ignore
+
+		if (emitter.emit->GetType() == LightEmitter::LT_SPOT)
+		{
+			float P = float(((SpotLight*)emitter.emit)->GetPenumbra());
+			if (P > 3.05f) P = 3.05f;
+			float tanp = tan(P * 0.5f);
+			float cosp = cos(P * 0.5f);
+			float x = dot(dst, emitter.dir);
+			float d = (sqrt(dist2 - x * x) - x * tanp) * cosp;
+			if (d > rad) continue; // Light cone doesn't intersect the target sphere	
+		}
+		list.push_back(&emitter);
+	}
+
+	//Sort from most effective to least effective
+	std::sort(list.begin(), list.end(), [](const _emitters *a, const _emitters *b)
+		{ return a->effectivity > b->effectivity;});
+
+	uint32_t count = std::min(list.size(), nLights);
+	for (auto &x : LocalLights) x.Reset(); // Reset lights to 'safe' non-emitting state
+
+	for (uint32_t i = 0; i < count; i++) {
+		LocalLights[i].UpdateLight(list[i]->emit, list[i]->pos, list[i]->dir);
+	}
+
+	// number of 4 light packs
+	uint32_t packs = (count + 3) / 4;
+	uint32_t data[4] = { packs, 0, 0, 0 };
+	uint32_t size = sizeof(VkLight) * packs * 4;
+
+	//Fill the UBO with light count and data arrays
+	g_pLightsUBO->Update(data, 16, LocalLights.data(), size);
+}
+
+
+void VkScene::InitializeSceneUBO(VkSwapchain &swap, bool bViewOnly)
+{
+	// Shared data structure for rendering Vessels and Base objects
+	// Object reference is Camera Proxy gbody
+	// pSceneConstUBO object can be reinitialized to render secondary scenes such as reflections and custom camera views
+	//
+	if (!g_pSceneConstUBO) g_pSceneConstUBO = new slmBuffer(VkSwapchain::kMaxFramesInFlight, sizeof(PerSceneUBO), true, "g_pSceneConstUBO");
+
+	if (bViewOnly) {
+		ubo.mViewProj = Camera.mProjView;
+		g_pSceneConstUBO->Update(&ubo);
+		return;
+	}
+
+	VECTOR3 pla, sun;
+	OBJHANDLE hSun = oapiGetGbodyByIndex(0);
+	OBJHANDLE hPlanet = GetCameraProxyBody();
+	OBJHANDLE hFocus = oapiGetFocusObject();
+
+	VECTOR3 cam = GetCameraGPos();
+	oapiGetGlobalPos(hPlanet, &pla);
+	oapiGetGlobalPos(hSun, &sun);
+
+	double rho0 = 1.0;
+	double len = length(cam - pla);
+	double rad = oapiGetSize(hPlanet);
+
+	sun = unit(sun - cam);	// Vector pointing to sun from camera
+	cam = unit(cam - pla);	// Vector pointing to cam from planet
+
+	const ATMCONST *atm = oapiGetPlanetAtmConstants(hPlanet);
+
+	FVECTOR4 color = FVECTOR4(bg_rgba);
+
+	if (atm) {
+		color = FVECTOR4(FVECTOR3(atm->color0), 1.0f);
+		rho0 = float(atm->rho0);
+	}
+
+	color *= g_vkConfig->PlanetGlow;
+	float rl = float(rad / len);
+	float proxy_size = asin(std::min(1.0f, rl)) + float(40.0 * PI / 180.0);
+
+	
+
+	ubo.atmColor = color.rgb;
+	ubo.sunColor = FVECTOR4(1, 1, 1, 0);
+	ubo.sunDir = FVECTOR3(-sun); //sunLight.Dir;
+	ubo.camPos = FVECTOR3(cam);
+	ubo.glowConst = 0.5f; // g_vkConfig->PlanetGlow;
+	ubo.mViewProj = Camera.mProjView;
+	ubo.proxySize = cos(proxy_size);
+	ubo.invProxySize = 1.0f / (1.0f - ubo.proxySize);
+	ubo.ambient = 0.01f;
+
+	g_pSceneConstUBO->Update(&ubo);
+}
+
+
 void VkScene::RenderMainScene(VkSwapchain &swapchain)
 {
-	++dwFrameId;
+	++g_currentFrame;
 
 	UpdateCameraFromOrbiter(RENDERPASS_MAINSCENE);
 
@@ -434,6 +607,9 @@ void VkScene::RenderMainScene(VkSwapchain &swapchain)
 	}
 
 	UpdateCamVis();
+
+	ProcessLocalLights();
+	InitializeSceneUBO(swapchain);
 
 	const VkCommandBuffer cmd = swapchain.CurrentCommandBuffer();
 	const uint32_t frameIdx = swapchain.CurrentFrameIndex();
@@ -503,12 +679,16 @@ void VkScene::RenderMainScene(VkSwapchain &swapchain)
 		}
 
 		for (VkVObject *vo : RenderList) {
-			if (auto *vessel = dynamic_cast<VkVVessel *>(vo))
+			if (auto *vessel = dynamic_cast<VkVVessel *>(vo)) {
+				ActivateLocalLights(vessel, false);
 				vessel->RenderStage(cmd, false, false);
+			}
 		}
 		for (VkVObject *vo : RenderList) {
-			if (auto *vessel = dynamic_cast<VkVVessel *>(vo))
+			if (auto *vessel = dynamic_cast<VkVVessel *>(vo)) {
+				ActivateLocalLights(vessel, false);
 				vessel->RenderStage(cmd, false, true);
+			}	
 		}
 
 		swapchain.EndScenePass();
@@ -520,11 +700,35 @@ void VkScene::RenderMainScene(VkSwapchain &swapchain)
 		const float vcFar = std::max(10.0f, float(oapiGetSize(oapiGetFocusObject()) * 2.0));
 		PushCameraFrustumLimits(0.05f, vcFar);
 		if (swapchain.BeginScenePass(false, clearCol, true, 1.0f, true)) {
+			InitializeSceneUBO(swapchain, true);
+			ActivateLocalLights(vFocus, true);
 			vFocus->RenderStage(cmd, true, false);
 			vFocus->RenderStage(cmd, true, true);
 			swapchain.EndScenePass();
 		}
 		PopCameraFrustumLimits();
+	}
+
+	/*const VCHUDSPEC *hudspec = nullptr;
+	auto surf = (VkSurfNative*)gc->GetVCHUDSurface(&hudspec);
+	swapchain.Blit(surf, nullptr, 0, 0, 0);*/
+
+
+	// Display Orbiter's debug string
+	//
+	std::string dbg = oapiDebugString();
+	if (dbg.size() > 1)	{
+		auto pSketch = gc->clbkGetSketchpad(0);
+		pSketch->SetTextColor(0xFFFFFFFF);
+		std::string str;
+		std::stringstream ss(dbg);
+		std::vector<std::string> list;
+		while (std::getline(ss, str, '\n')) list.push_back(str);
+		uint32_t lines = list.size();
+		uint32_t lineheight = 20;
+		for (uint32_t i = 0; i < lines; i++)
+			pSketch->Text(2, viewH - 2 - (lineheight * (lines - i)), list[i].c_str(), list[i].size());
+		gc->clbkReleaseSketchpad(pSketch);
 	}
 }
 

@@ -44,6 +44,7 @@ HDC g_gdiMemDC = nullptr;
 oapi::VulkanClient *g_vkClient = nullptr;
 HINSTANCE g_hInst = nullptr;
 __int64 g_qpcFrq = 0;     // Performance counter frequency
+uint32_t g_currentFrame = 3;
 
 namespace {
 
@@ -135,6 +136,8 @@ DLLCLBK void InitModule(HINSTANCE hDLL)
 		delete g_vkClient;
 		g_vkClient = nullptr;
 	}
+
+	dump_structLight();
 }
 
 DLLCLBK void ExitModule(HINSTANCE hDLL)
@@ -370,6 +373,15 @@ HWND VulkanClient::clbkCreateRenderWindow()
 	meshMgr = std::make_unique<VkMeshMgr>(this);
 	deferBufferRetire = true;
 	scene = std::make_unique<VkScene>(this, viewW, viewH);
+
+
+	// Make texture dummies to replace missing textures
+	//
+	g_pRoug_Dummy = VkSurfNative::CreateFilled(*swapchain, 4, 4, 0x00000000, 4);
+	g_pMetl_Dummy = VkSurfNative::CreateFilled(*swapchain, 4, 4, 0x00000000, 1);
+	g_pNorm_Dummy = VkSurfNative::CreateFilled(*swapchain, 4, 4, 0x00007F7F, 2);
+	g_pEmis_Dummy = VkSurfNative::CreateFilled(*swapchain, 4, 4, 0x00000000, 4);
+	g_pDiff_Dummy = VkSurfNative::CreateFilled(*swapchain, 4, 4, 0xFF808080, 4);
 
 	RenderSplashScreen(hWnd);
 
@@ -707,10 +719,15 @@ void VulkanClient::SketchPadTest()
 
 void VulkanClient::clbkCloseSession(bool fastclose)
 {
+	VkLogAlw("================ clbkCloseSession ================");
+
 	(void)fastclose;
 	deferBufferRetire = false;
 	if (ctx && ctx->Device())
 		vkDeviceWaitIdle(ctx->Device());
+
+	slmDynamicBufferReleaseAll();
+
 	scene.reset();
 	if (meshMgr)
 		meshMgr->DeleteAll();
@@ -852,6 +869,13 @@ void VulkanClient::clbkDestroyRenderWindow(bool fastclose)
 	deferBufferRetire = false;
 	if (ctx && ctx->Device())
 		vkDeviceWaitIdle(ctx->Device());
+
+	delete g_pRoug_Dummy;
+	delete g_pMetl_Dummy;
+	delete g_pNorm_Dummy;
+	delete g_pEmis_Dummy;
+	delete g_pDiff_Dummy;
+	
 	scene.reset();
 	meshMgr.reset();
 	DestroyAllBuffers();

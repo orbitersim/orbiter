@@ -12,14 +12,18 @@
 #include "VkVertex.h"
 #include "DrawAPI.h"
 #include "Orbitersdk.h"
+#include "VkLog.h"
 #include <cstdint>
 #include <vector>
+#include <sstream>
 
 class VkContext;
 class VkSwapchain;
 namespace oapi {
 class VulkanClient;
 }
+
+using namespace oapi;
 
 /**
  * \brief Static/dynamic GPU vertex and index buffer helper.
@@ -116,5 +120,42 @@ VBMESH VkCreateSpherePatch(
 	uint32_t segLat,
 	double radius = 1.0,
 	bool inwardWinding = true);
+
+
+struct structLight
+{
+	FVECTOR4 param = {};				// -unused-, -unused-, theta, phi
+	FVECTOR3 diffuse = {};				// Color of light
+	FVECTOR3 position = {};				// position in world space
+	FVECTOR3 direction = {1, 0, 0};		// direction in world space
+	FVECTOR3 attenuation = {1, 1, 1};	// Attenuation
+	//float	_pading;					// !! NOT ON C++ SIDE !! (32bit data following vec3 requires a padding)
+	uint32_t type = 0;					// Is it spotlight (0 = point, 1 = spot)
+};
+
+static_assert(sizeof(structLight) == 96, "VkMeshDrawUBO must match std140 layout");
+
+inline void dump_structLight()
+{
+	std::stringstream ss;
+	ss << "structLight:\n";
+	ss << "offset of param: " << offsetof(structLight, param) << "\n";
+	ss << "offset of diffuse: " << offsetof(structLight, diffuse) << "\n";
+	ss << "offset of position: " << offsetof(structLight, position) << "\n";
+	ss << "offset of direction: " << offsetof(structLight, direction) << "\n";
+	ss << "offset of attenuation: " << offsetof(structLight, attenuation) << "\n";
+	ss << "offset of type: " << offsetof(structLight, type) << "\n";
+	VkLogInfo(ss.str().c_str());
+}
+
+
+class VkLight : public structLight
+{
+public:
+	VkLight();
+	~VkLight();
+	void	UpdateLight(const LightEmitter *le, const FVECTOR3 &pos, const FVECTOR3 &dir);
+	void	Reset();
+};
 
 #endif // !__VKCLIENT_VKSPHEREPATCH_H

@@ -11,9 +11,25 @@
 #define __ABSTARCT_H
 
 #include <vulkan/vulkan.h>
+#include "VkAPI.h"
+#include "DrawAPI.h"
+#include "VkLog.h"
 #include <algorithm>
 #include <vector>
+#include <sstream>
 #include <map>
+
+struct gcLayoutDesc {
+	uint32_t binding;
+	VkDescriptorType descType;
+	VkShaderStageFlags flags;
+};
+
+struct gcSmpDesc {
+	uint32_t bind;
+	uint32_t flags;
+	VkSampler smp;
+};
 
 #pragma pack(push, 1)
 struct BC1Block {
@@ -79,6 +95,8 @@ struct ddsCode {
 #pragma pack(pop)
 
 
+extern std::vector<VkDescriptorSetLayout> g_Layouts;
+
 constexpr uint32_t MakeFourCC(char a, char b, char c, char d)
 {
 	return (uint32_t)(uint8_t)a |
@@ -87,7 +105,28 @@ constexpr uint32_t MakeFourCC(char a, char b, char c, char d)
 		((uint32_t)(uint8_t)d << 24);
 }
 
-double		utiGetTime();
+
+
+// =========================================================================================
+// Basic utility functions
+//
+double utiGetTime();
+VkShaderModule VkLoadShader(VkDevice dev, const char* spirv_filename);
+
+
+
+// =========================================================================================
+// Set & Layout management
+//
+void	slmBindUniformToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, VkBuffer pBuf);
+void	slmBindImageToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, const class VkSurfNative *pImage, VkSampler smp = VK_NULL_HANDLE);
+void	slmDynamicBufferReleaseAll();
+
+VkDescriptorSet			slmCreateDescriptorSet(VkDevice dev, VkDescriptorSetLayout lo, VkDescriptorPool pool);
+VkDescriptorSetLayout	slmCreateSamplerLayout(VkDevice dev, const std::vector<gcSmpDesc> &smp);
+VkDescriptorSetLayout	slmCreateLayout(VkDevice dev, const std::vector<gcLayoutDesc> &tex);
+
+
 
 // ===================================================================================================
 // DDS - Mipmaps and Formats
@@ -143,21 +182,6 @@ inline uint32_t ddsCompSize(uint32_t x)
 	if (x & 0x3) return (x & 0xFFFFFFFC) + 4;
 	return std::max(4u, x);
 }
-/*
-inline void ddsGetARGB16(VkFormat fmt, uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b, uint16_t& a)
-{
-	if (fmt == VK_FORMAT_R5G6B5_UNORM_PACK16) { ddsGetRGB565(rgb, r, g, b); a = 255; return; }
-	if (fmt == VK_FORMAT_A1R5G5B5_UNORM_PACK16) { ddsGetARGB1555(rgb, r, g, b, a); return; }
-	if (fmt == VK_FORMAT_A4R4G4B4_UNORM_PACK16) { ddsGetARGB4444(rgb, r, g, b, a); return; }
-}
-
-inline void ddsGetARGB32(VkFormat fmt, uint32_t rgb, uint8_t& r, uint8_t& g, uint8_t& b, uint8_t& a)
-{
-	if (fmt == VK_FORMAT_R8G8B8A8_UNORM) { ddsGetABGR(rgb, r, g, b, a); return; }
-	if (fmt == VK_FORMAT_B8G8R8A8_UNORM) { ddsGetARGB(rgb, r, g, b, a); return; }
-}*/
-
-
 
 inline void ddsGetRGB565(uint16_t rgb, uint16_t& r, uint16_t& g, uint16_t& b)
 {
@@ -212,5 +236,51 @@ inline uint32_t ddsMakeRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
 	return (a << 24) | (b << 16) | (g << 8) | r;
 }
+
+
+
+
+// ============================================================================================================
+// slmBuffer class declaration
+// Manager for uniform buffers and sets, will maintain as many buffers as needed.
+// Can be updated multiple times per frame
+// ============================================================================================================
+//
+class slmBuffer
+{
+public:
+	struct _buf {
+		VkDescriptorSet set = VK_NULL_HANDLE;
+		VkBuffer buf = VK_NULL_HANDLE;
+		VmaAllocation alloc = VK_NULL_HANDLE;
+		uint8_t* pMapped = nullptr;
+		uint32_t frame_last_used = 0;
+	};
+
+
+
+	static VkDescriptorSetLayout layout;
+
+					slmBuffer(uint32_t frames, uint32_t size, bool bSet = true, const char* dbg_name = nullptr);
+					~slmBuffer();
+
+	bool			Update(const void* pData, uint32_t datasize = 0, const void* pDataSec = nullptr, uint32_t size_sec = 0);
+	uint32_t		Count() const {	return buf.size(); }
+	VkBuffer		GetBuffer();
+	VkDescriptorSet	GetSet() const;
+	VkDescriptorSetLayout GetLayout() { return layout; }
+
+private:
+	bool					set = false;
+	uint32_t				size = 0;
+	uint32_t				frames_in_flight = 0;
+	std::vector<_buf>		buf;
+	std::vector<_buf>::iterator currentIt;
+};
+
+
+
+void debug_matrix(const oapi::FMATRIX4 *m, bool bOnSceen);
+
 
 #endif

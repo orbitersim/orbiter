@@ -28,7 +28,17 @@ enum class VkMeshPass : uint8_t {
 	Opaque = 0,      ///< Depth test on, depth write on, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
 	Translucent = 1, ///< Depth test on, depth write off, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
 	Additive = 2,    ///< Depth test on, depth write off, additive blend (SRC_ALPHA, ONE)
-	HudOverlay = 3   ///< Depth test off, depth write off, additive blend (SRC_ALPHA, ONE)
+	HudOverlay = 3,  ///< Depth test off, depth write off, additive blend (SRC_ALPHA, ONE)
+	None = 255
+};
+
+struct VkMeshSets {
+	static const uint32_t Scene = 0;
+	static const uint32_t Textures = 1;
+	static const uint32_t Samplers = 2;
+	static const uint32_t Materials = 3;
+	static const uint32_t Lights = 4;
+	static const uint32_t Shadow = 5;
 };
 
 /**
@@ -46,6 +56,47 @@ struct VkMeshDrawUBO {
 	oapi::FVECTOR4 flags;       ///< x = mtrlAlpha, y = textured, z = fullyLit, w = noColor
 };
 static_assert(sizeof(VkMeshDrawUBO) == 240, "VkMeshDrawUBO must match std140 layout");
+
+
+struct VkMeshDrawPC {
+	oapi::FMATRIX4 mWorld;
+	float fModMatAlpha;
+	uint32_t matIdx;
+	VkBool32 bTextured;
+	VkBool32 bNoColor;
+	VkBool32 bFullyLit;
+	uint32_t _badding[3];
+};
+static_assert(sizeof(VkMeshDrawPC) == 96, "VkMeshDrawPC must match std140 layout");
+
+
+struct _sDescLo
+{
+	VkPipelineLayout pipelineLayout;
+	VkDescriptorSetLayout loSampler;
+	VkDescriptorSetLayout loTexture;	
+	VkDescriptorSet setSampler;
+	std::map<VkMeshPass, VkPipeline> variants;
+};
+
+struct g_sPipelines
+{
+	_sDescLo Metalness;		//Metalness shader
+	_sDescLo Metalness2;	//Extended metalness shader
+	_sDescLo Simplified;	//Basic DX7 combatibility shader
+};
+
+
+// Texture layouts. TODO: Remove shadow
+//
+struct g_sDescLo
+{
+	VkDescriptorSetLayout Shadow;
+	VkDescriptorSetLayout Diffuse;		//Diffuse only
+	VkDescriptorSetLayout Metalness;	//Metalness shader
+	VkDescriptorSetLayout Metalness2;	//Extended metalness shader
+	VkDescriptorSetLayout Simplified;	//DX7 combatibility shader
+};
 
 /**
  * \brief Manages MeshBasic and Billboard Vulkan pipelines, dynamic UBO ring buffers,
@@ -152,6 +203,7 @@ private:
 	VkDeviceSize uboStride = 256;
 	VkSampler samplerWrap = VK_NULL_HANDLE;
 	VkSampler samplerClamp = VK_NULL_HANDLE;
+	VkSampler samplerPoint = VK_NULL_HANDLE;
 
 	VkDescriptorSetLayout uboSetLayout = VK_NULL_HANDLE;
 	VkDescriptorSetLayout texSetLayout = VK_NULL_HANDLE;
@@ -172,5 +224,8 @@ private:
 
 	std::array<FrameResources, VkSwapchain::kMaxFramesInFlight> frames{};
 };
+
+extern g_sPipelines g_Pipelines;
+extern g_sDescLo g_DescLo;
 
 #endif // !__VKCLIENT_VKMESHRENDERER_H

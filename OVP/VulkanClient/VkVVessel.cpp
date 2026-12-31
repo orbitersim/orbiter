@@ -17,6 +17,9 @@
 #include <cmath>
 #include <stdexcept>
 
+extern slmBuffer* g_pSceneConstUBO; // Contains basic scene specific data for shaders
+extern slmBuffer* g_pLightsUBO;
+
 namespace {
 
 inline void TransformPoint(VECTOR3 &p, const oapi::FMATRIX4 &T)
@@ -768,6 +771,7 @@ void VkVVessel::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 			continue;
 
 		rec.mesh->SyncDynamicBuffers(frameIdx);
+		rec.mesh->UpdateMaterialsUBO();
 
 		const DWORD nGrp = rec.mesh->GetGroupCount();
 		for (DWORD g = 0; g < nGrp; ++g) {
@@ -790,6 +794,7 @@ void VkVVessel::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 				auto *surf = reinterpret_cast<VkSurfNative *>(hMfd);
 				if (gc->IsValidSurface(surf) && surf->GetImageView() != VK_NULL_HANDLE)
 					surf->TransitionToShaderRead(cmd);
+				else assert(false);
 			}
 		}
 		const VCHUDSPEC *hudspec = nullptr;
@@ -797,6 +802,7 @@ void VkVVessel::PrepareRender(VkCommandBuffer cmd, uint32_t frameIdx, bool inter
 			auto *surf = reinterpret_cast<VkSurfNative *>(hHud);
 			if (gc->IsValidSurface(surf) && surf->GetImageView() != VK_NULL_HANDLE)
 				surf->TransitionToShaderRead(cmd);
+			else assert(false);
 		}
 	}
 }
@@ -808,8 +814,7 @@ bool VkVVessel::RenderStage(VkCommandBuffer cmd, bool internalPass, bool translu
 
 	oapi::VulkanClient *gc = scn->GetClient();
 	VkMeshRenderer *renderer = scn->GetMeshRenderer();
-	VkPadPipeline *padPipe = gc->GetPadPipeline();
-	if (!renderer || !renderer->IsInitialized() || !padPipe)
+	if (!renderer || !renderer->IsInitialized())
 		return false;
 
 	if (!internalPass)
@@ -844,6 +849,29 @@ bool VkVVessel::RenderStage(VkCommandBuffer cmd, bool internalPass, bool translu
 				continue;
 		}
 
+		// Select a renderer (pipeline) for a mesh
+		//
+		auto &pipe = g_Pipelines.Simplified;
+		VkPipelineLayout layout = pipe.pipelineLayout;	// Pipeline layout
+
+		//Bind scene constants
+		VkDescriptorSet setScene = g_pSceneConstUBO->GetSet();
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, VkMeshSets::Scene, 1, &setScene, 0, nullptr);
+
+		//Bind mesh materials
+		VkDescriptorSet setMat = rec.mesh->materialUBO->GetSet();
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, VkMeshSets::Materials, 1, &setMat, 0, nullptr);
+
+		//Bind local lights
+		VkDescriptorSet setLoc = g_pLightsUBO->GetSet();
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, VkMeshSets::Lights, 1, &setLoc, 0, nullptr);
+
+		//Bind pipeline samplers
+		VkDescriptorSet setSmp = pipe.setSampler;
+		vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, VkMeshSets::Samplers, 1, &setSmp, 0, nullptr);
+
+
+		VkMeshPass cur_pass = VkMeshPass::None;
 		const DWORD nGrp = rec.mesh->GetGroupCount();
 		for (DWORD g = 0; g < nGrp; ++g) {
 			const VkMesh::GroupRec *pGrp = rec.mesh->GetGroupRec(g);
@@ -860,8 +888,7 @@ bool VkVVessel::RenderStage(VkCommandBuffer cmd, bool internalPass, bool translu
 			VkSurfNative *tex = nullptr;
 			bool bTextured = false;
 			bool useWrap = true;
-			VkImageView texView = padPipe->WhiteView();
-
+			
 			if (grp.MFDScreenId != 0) {
 				const SURFHANDLE hScreen = bHUD
 					? gc->GetVCHUDSurface(&hudspec)
@@ -872,19 +899,13 @@ bool VkVVessel::RenderStage(VkCommandBuffer cmd, bool internalPass, bool translu
 				tex = hScreen ? reinterpret_cast<VkSurfNative *>(hScreen) : nullptr;
 				bTextured = true;
 				useWrap = false;
-				if (tex && gc->IsValidSurface(tex) && tex->GetImageView() != VK_NULL_HANDLE)
-					texView = tex->GetImageView();
-				else
-					texView = padPipe->BlackView();
-			} else {
+			}
+			else {
 				if (grp.TexIdx == 0 && grp.TexIdxEx[0] != 0)
 					continue;
-
 				tex = rec.mesh->GetTexture(grp.TexIdx);
 				bTextured = (tex != nullptr && gc->IsValidSurface(tex) && tex->GetImageView() != VK_NULL_HANDLE);
 				useWrap = true;
-				if (bTextured)
-					texView = tex->GetImageView();
 			}
 
 			const bool bTranslucent = bHUD || rec.mesh->IsGroupTranslucent(g, bTextured ? tex : nullptr);
@@ -903,22 +924,33 @@ bool VkVVessel::RenderStage(VkCommandBuffer cmd, bool internalPass, bool translu
 			rec.mesh->GetGroupMaterial(g, mat);
 			const float mtrlAlpha = (rec.mesh->IsMatAlphaEnabled() || !bTextured) ? mat.Diffuse.w : 1.0f;
 
-			VkMeshDrawUBO ubo{};
-			ubo.mViewProj   = *scn->GetProjectionViewMatrix();
-			ubo.mWorld      = rec.mesh->GetGroupWorldMatrix(g, mWT);
-			ubo.sunDir      = oapi::FVECTOR4(localSun.Dir.x, localSun.Dir.y, localSun.Dir.z, localSun.Ambient);
-			ubo.sunColor    = oapi::FVECTOR4(localSun.Color.x, localSun.Color.y, localSun.Color.z, localSun.Transmission);
-			ubo.matDiffuse  = mat.Diffuse;
-			ubo.matAmbient  = oapi::FVECTOR4(mat.Ambient.x, mat.Ambient.y, mat.Ambient.z, 1.0f);
-			ubo.matSpecular = mat.Specular;
-			ubo.matEmissive = oapi::FVECTOR4(mat.Emissive.x, mat.Emissive.y, mat.Emissive.z, 1.0f);
-			ubo.flags       = oapi::FVECTOR4(
-				mtrlAlpha,
-				bTextured ? 1.0f : 0.0f,
-				(grp.UsrFlag & 0x04u) ? 1.0f : 0.0f,
-				(grp.UsrFlag & 0x10u) ? 1.0f : 0.0f);
+			// Bind textures
+			//
+			if (!tex) tex = g_pDiff_Dummy;
+			VkDescriptorSet texSet = tex->GetSet(pipe.loTexture);
+			vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, VkMeshSets::Textures, 1, &texSet, 0, nullptr);
 
-			renderer->DrawMeshGroup(cmd, frameIdx, pass, ubo, texView, useWrap, *rec.mesh, g);
+			// Push constants
+			//
+			VkMeshDrawPC pc{};
+			pc.mWorld = rec.mesh->GetGroupWorldMatrix(g, mWT);
+			pc.matIdx = grp.MtrlIdx;
+			pc.bTextured = bTextured;
+			pc.fModMatAlpha = mtrlAlpha;
+			pc.bFullyLit = (grp.UsrFlag & 0x04u) != 0;
+			pc.bNoColor = (grp.UsrFlag & 0x10u) != 0;
+			vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(pc), &pc);
+
+			// Bind pipeline
+			//
+			if (cur_pass != pass) {
+				vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe.variants[pass]);
+				cur_pass = pass;
+			}
+
+			// Bind vertex/index buffers and Render...
+			//
+			rec.mesh->BindAndDrawGroup(cmd, g, frameIdx);
 		}
 	}
 

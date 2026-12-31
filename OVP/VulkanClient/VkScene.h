@@ -11,6 +11,7 @@
 #include "VkAPI.h"
 #include "VkMath.h"
 #include "VkVObject.h"
+#include "VkSpherePatch.h"
 #include <list>
 #include <memory>
 #include <stack>
@@ -23,6 +24,7 @@ class VkSwapchain;
 class VkCelSphere;
 class VkMeshRenderer;
 class VkPlanetRenderer;
+class slmBuffer;
 
 #define RENDERPASS_UNKNOWN      0x0000
 #define RENDERPASS_MAINSCENE    0x0001
@@ -34,6 +36,8 @@ class VkPlanetRenderer;
 #define RENDERPASS_MAINOVERLAY  0x0007
 #define RENDERPASS_NORMAL_DEPTH 0x0008
 
+using namespace oapi;
+
 struct VkSun {
 	oapi::FVECTOR4 Color{ 1.0f, 1.0f, 1.0f, 1.0f };
 	oapi::FVECTOR3 Dir{ 0.0f, 0.0f, 1.0f };
@@ -41,6 +45,26 @@ struct VkSun {
 	float Transmission = 1.0f;
 	float Inscatter = 0.0f;
 };
+
+
+
+struct PerSceneUBO {
+	FMATRIX4 mViewProj;				// View projection matrix for main scene
+	FVECTOR4 sunColor;				// rgb = scaled sun color, w = sun.Transmission
+	FVECTOR3 camPos;				// geocentric camera position (ecliptic frame)
+	FVECTOR3 sunDir;				// xyz = sun->scene normalized direction
+	FVECTOR3 atmColor; 				// Planet glow color
+	float	 ambient;				// Ambient light level
+	float	 proxySize;				// Planet glow param.
+	float	 invProxySize;			// Planet glow param.
+	float	 glowConst;				// Planet glow intensity
+	VkBool32 bCockpit;				// Camera in virtual cockpit mode
+	VkBool32 _padding[3];
+};
+
+static_assert(sizeof(PerSceneUBO) == 160, "VkMeshDrawPC must match std140 layout");
+
+
 
 /**
  * \brief Represents a 3D world view with camera frustum stack, visual lifecycle,
@@ -54,6 +78,14 @@ public:
 		float apprad = 0.0f;
 		VOBJREC *prev = nullptr;
 		VOBJREC *next = nullptr;
+	};
+
+	struct _emitters {
+		const class VkVVessel *vessel;
+		const LightEmitter *emit;
+		FVECTOR3 pos;
+		FVECTOR3 dir;
+		float effectivity;
 	};
 
 	struct FRUSTUM {
@@ -113,6 +145,7 @@ public:
 	void Update();
 	void RenderMainScene(VkSwapchain &swapchain);
 	void RenderOverlay();
+	void InitializeSceneUBO(VkSwapchain &swap, bool bViewOnly = false);
 
 	oapi::VulkanClient *GetClient() const { return gc; }
 	VkCelSphere *GetCelSphere() const { return celSphere.get(); }
@@ -174,7 +207,11 @@ public:
 	VECTOR3 GetSkyColour() const { return sky_color; }
 	DWORD GetViewW() const { return viewW; }
 	DWORD GetViewH() const { return viewH; }
-	DWORD GetFrameId() const { return dwFrameId; }
+	//DWORD GetFrameId() const { return g_currentFrame; }
+
+	void ClearLocalLights();
+	void ActivateLocalLights(class VkVVessel *vv, bool bInterior);
+	void ProcessLocalLights();
 
 private:
 	double GetObjectAppRad(OBJHANDLE hObj) const;
@@ -192,18 +229,21 @@ private:
 	DWORD viewW = 0;
 	DWORD viewH = 0;
 	DWORD iVCheck = 0;
-	DWORD dwFrameId = 0;
 	OBJHANDLE hSun = nullptr;
+	uint32_t nLights = 8;
 
 	VOBJREC *vobjFirst = nullptr;
 	VOBJREC *vobjLast = nullptr;
 
+	std::vector<_emitters> emitList;
+	std::vector<VkLight> LocalLights;
 	std::list<VkVObject *> RenderList;
 	std::vector<VkVObject *> planetList;
 	std::stack<CAMERA> CameraStack;
 	std::stack<FRUSTUM> FrustumStack;
 	std::stack<DWORD> PassStack;
 
+	PerSceneUBO ubo;
 	CAMERA Camera{};
 	VkSun sunLight{};
 	VECTOR3 sky_color{ 0.0, 0.0, 0.0 };

@@ -8,15 +8,21 @@
 //
 
 #include "OrbiterAPI.h"
+#include "VkContext.h"
 #include "stb_dxt.h"
 #include "VkAbstract.h"
+#include "VkSurface.h"
 #include "VkLog.h"
 #include <cassert>
 #include <algorithm>
+#include <filesystem>
+#include <iostream>
 
 extern __int64 g_qpcFrq;
+extern uint32_t g_currentFrame;
 
 std::map<VkFormat, ddsCode> g_VkDX = {};
+std::vector<VkDescriptorSetLayout> g_Layouts = {};
 
 double utiGetTime()
 {
@@ -643,3 +649,396 @@ VkFormat ddsGetFormat(const DdsHeader& hdr)
 	}	
 	return VK_FORMAT_UNDEFINED;
 }
+
+
+
+
+
+
+
+VkDescriptorSetLayout slmCreateSamplerLayout(VkDevice dev, const std::vector<gcSmpDesc> &smp)
+{
+	std::vector<VkDescriptorSetLayoutBinding> Bindings;
+
+	for (auto &x : smp) {
+		VkDescriptorSetLayoutBinding Desc = {};
+		Desc.binding = x.bind;
+		Desc.descriptorCount = 1;
+		Desc.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+		Desc.stageFlags = x.flags;
+		Desc.pImmutableSamplers = &x.smp;
+		Bindings.push_back(Desc);	
+	}
+
+	VkDescriptorSetLayoutCreateInfo dslc = {};
+	dslc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	dslc.pNext = nullptr;
+	dslc.flags = 0;
+	dslc.bindingCount = Bindings.size();
+	dslc.pBindings = Bindings.data();
+
+	VkDescriptorSetLayout set = VK_NULL_HANDLE;
+	if (vkCreateDescriptorSetLayout(dev, &dslc, nullptr, &set) != VK_SUCCESS)
+		VkLogErr("gcCreateSamplers() Failed");
+
+	g_Layouts.push_back(set);
+
+	return set;
+}
+
+// =========================================================================================
+//
+VkDescriptorSetLayout slmCreateLayout(VkDevice dev, const std::vector<gcLayoutDesc> &lo)
+{
+	std::vector<VkDescriptorSetLayoutBinding> Bindings;
+	VkDescriptorSetLayoutBinding Desc = {};
+
+	for (auto &x : lo) {
+		Desc.binding = x.binding;
+		Desc.descriptorCount = 1;
+		Desc.descriptorType = x.descType;
+		Desc.stageFlags = x.flags;
+		Bindings.push_back(Desc);
+	}
+
+	VkDescriptorSetLayoutCreateInfo dslc = {};
+	dslc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	dslc.pNext = nullptr;
+	dslc.flags = 0;
+	dslc.bindingCount = Bindings.size();
+	dslc.pBindings = Bindings.data();
+
+	VkDescriptorSetLayout set = VK_NULL_HANDLE;
+	if (vkCreateDescriptorSetLayout(dev, &dslc, nullptr, &set) != VK_SUCCESS)
+		VkLogErr("slmCreateLayout() Failed");
+
+	g_Layouts.push_back(set);
+
+	return set;
+}
+
+// -----------------------------------------------------------------------------------------------
+//
+//
+VkDescriptorSet slmCreateDescriptorSet(VkDevice dev, VkDescriptorSetLayout lo, VkDescriptorPool pool)
+{
+	VkDescriptorSet set = VK_NULL_HANDLE;
+	VkDescriptorSetAllocateInfo ai = {};
+	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	ai.pNext = nullptr;
+	ai.descriptorPool = pool;
+	ai.descriptorSetCount = 1;
+	ai.pSetLayouts = &lo;
+
+	VkResult VR = vkAllocateDescriptorSets(dev, &ai, &set);
+
+	if (VR != VK_SUCCESS) {
+		VkLogErr("vkAllocateDescriptorSets() Failed in slmCreateDescriptorSet() Error=0x%X", VR);
+		assert(false);
+		return VK_NULL_HANDLE;
+	}
+	return set;
+}
+
+
+// =========================================================================================
+//
+void slmBindUniformToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, VkBuffer pBuf)
+{
+	VkDescriptorBufferInfo Buf;
+	Buf.buffer = pBuf;
+	Buf.offset = 0;
+	Buf.range = VK_WHOLE_SIZE;
+
+	VkWriteDescriptorSet wds;
+	wds.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	wds.pNext = nullptr;
+	wds.dstSet = set;
+	wds.dstBinding = slot;
+	wds.dstArrayElement = 0;
+	wds.descriptorCount = 1;
+	wds.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	wds.pImageInfo = nullptr;
+	wds.pBufferInfo = &Buf;
+	wds.pTexelBufferView = nullptr;
+	vkUpdateDescriptorSets(dev, 1, &wds, 0, nullptr);
+}
+
+// =========================================================================================
+//
+void slmBindImageToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, const class VkSurfNative *pImage, VkSampler smp)
+{
+	VkDescriptorImageInfo Image;
+	Image.sampler = smp;
+	Image.imageView = pImage->GetImageView();
+	Image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+	VkWriteDescriptorSet wds;
+	wds.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	wds.pNext = nullptr;
+	wds.dstSet = set;
+	wds.dstBinding = slot;
+	wds.dstArrayElement = 0;
+	wds.descriptorCount = 1;
+	wds.descriptorType = smp ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+	wds.pImageInfo = &Image;
+	wds.pBufferInfo = nullptr;
+	wds.pTexelBufferView = nullptr;
+	vkUpdateDescriptorSets(dev, 1, &wds, 0, nullptr);
+}
+
+// =========================================================================================
+//
+VkShaderModule VkLoadShader(VkDevice dev, const char* spirv_filename)
+{
+	if (std::filesystem::exists(spirv_filename) == false) {
+		VkLogErr("Shader file [%s] not found.", spirv_filename);
+		return VK_NULL_HANDLE;
+	}
+
+	uint32_t bsize = std::filesystem::file_size(spirv_filename);
+	std::ifstream file(spirv_filename, std::ios::binary);
+	if (!file.is_open() || bsize < 4) {
+		VkLogErr("Failed to open shader file [%s] size=%u", spirv_filename, bsize);
+		return VK_NULL_HANDLE;
+	}
+
+	VkShaderModuleCreateInfo modinfo = {};
+	if (bsize & 0x3) VkLogErr("Shader size not multiple of 4");
+	char* pData = new char[bsize];
+	memset(pData, 0, bsize);
+
+	file.read((char*)pData, bsize);
+
+	modinfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+	modinfo.pNext = NULL;
+	modinfo.flags = 0;
+	modinfo.codeSize = bsize;
+	modinfo.pCode = (uint32_t*)pData;
+	
+	VkShaderModule sm = VK_NULL_HANDLE;
+	if (vkCreateShaderModule(dev, &modinfo, NULL, &sm) != VK_SUCCESS) {
+		VkLogErr("vkCreateShaderModule() failed. For file [%s]", spirv_filename);
+	}
+	delete[] pData;
+	file.close();
+	VkLogAlw("Loaded Shader [%s] Size = %u", spirv_filename, bsize);
+	return sm;
+}
+
+
+// =========================================================================================
+// Set & Layout Manager (slm)
+//
+VkDescriptorPool g_slmDynBufDescPool = VK_NULL_HANDLE;
+std::list<slmBuffer*> g_slmDynBufAlloc = {};
+
+void slmAllocateDynamicBufferPool()
+{
+	if (g_slmDynBufDescPool) return;
+
+	VkDescriptorPoolSize poolSize[1];
+	poolSize[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+	poolSize[0].descriptorCount = 4095;
+
+	VkDescriptorPoolCreateInfo dpcInfo = {};
+	dpcInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+	dpcInfo.maxSets = 4095;
+	dpcInfo.poolSizeCount = 1;
+	dpcInfo.pPoolSizes = poolSize;
+	if (vkCreateDescriptorPool(g_vkDevice, &dpcInfo, nullptr, &g_slmDynBufDescPool) != VK_SUCCESS) {
+		VkLogErr("slmBufferPool() vkCreateDescriptorPool Failed.");
+	}
+
+	VkLogInfo("sizeof(slmBuffer) = %u", sizeof(slmBuffer));
+	VkLogInfo("sizeof(slmBuffer::_buf) = %u", sizeof(slmBuffer::_buf));
+	VkLogInfo("sizeof(VkLight) = %u", sizeof(VkLight));
+}
+
+// =========================================================================================
+//
+void slmDynamicBufferReleaseAll()
+{
+	oapiWriteLog("slmDynamicBufferReleaseAll()");
+
+	std::list<slmBuffer*> duplica(g_slmDynBufAlloc);
+
+	uint32_t count = 0, largest = 0;
+	for (auto *x : duplica) {
+		count++;
+		if (x->Count() > largest) largest = x->Count();
+		delete x;
+	}
+	oapiWriteLog("slmDynamicBufferReleaseAll() Finished");
+
+	vkDestroyDescriptorPool(g_vkDevice, g_slmDynBufDescPool, nullptr);
+	g_slmDynBufDescPool = VK_NULL_HANDLE;
+
+	VkLogInfo("slmBuffer() Released count=%u, largest=%u", count, largest);
+	assert(g_slmDynBufAlloc.size() == 0);
+}
+
+// =========================================================================================
+//
+slmBuffer::slmBuffer(uint32_t _frames, uint32_t _size, bool bSet, const char* dbg_name)
+{
+	set = bSet;
+	size = _size;
+	frames_in_flight = _frames;
+
+	if (!layout) { // layout is static
+		std::vector<gcLayoutDesc> dlo;
+		dlo.push_back({ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
+		layout = slmCreateLayout(g_vkDevice, dlo);
+	}
+
+	if (!g_slmDynBufDescPool) slmAllocateDynamicBufferPool();
+
+	g_slmDynBufAlloc.push_back(this);
+	VkLogInfo("New slmBuffer() size=%u this=0x%X [%s]", size, this, dbg_name);
+}
+
+// =========================================================================================
+//
+slmBuffer::~slmBuffer()
+{
+	VkLogInfo("Free slmBuffer() this=0x%X, InstanceCount=%u", this, buf.size());
+	//for (auto &x : buf)	if (x.pMapped) vmaUnmapMemory(g_vmaAlloc, x.alloc);
+	//for (auto &x : buf)	if (x.set) vkFreeDescriptorSets(g_vkDevice, g_slmDynBufDescPool, 1, &(x.set));
+	for (auto &x : buf)	if (x.buf) vmaDestroyBuffer(g_vmaAlloc, x.buf, x.alloc);
+	buf.clear();
+	g_slmDynBufAlloc.remove(this);
+}
+
+// =========================================================================================
+//
+bool slmBuffer::Update(const void* pData, uint32_t datasize, const void* pDataSec, uint32_t size_sec)
+{
+	if (datasize == 0) datasize = size; // Full size
+
+	assert((datasize + size_sec) <= size);
+
+	// Find an old buffer that we can reuse ('frames_in_flight' old that is.)
+	uint32_t val = g_currentFrame - frames_in_flight;
+
+	for (currentIt = buf.begin(); currentIt != buf.end(); currentIt++) {
+		if (currentIt->frame_last_used <= val) {
+			// Buffer found, copy data and flush
+			std::memcpy(currentIt->pMapped, pData, datasize);
+			if (pDataSec)
+				std::memcpy(currentIt->pMapped + datasize, pDataSec, size_sec);
+			if (vmaFlushAllocation(g_vmaAlloc, currentIt->alloc, 0, VkDeviceSize(datasize + size_sec)) == VK_SUCCESS) {
+				currentIt->frame_last_used = g_currentFrame;
+				return true;
+			} else {
+				VkLogErr("slmBuffer(): Failed to flush. size = %u", size);
+				return false;
+			}
+		}
+	}
+
+	// No free buffers found, allocate a new one
+	VkBufferCreateInfo bufInfo = {};
+	bufInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	bufInfo.pNext = nullptr;
+	bufInfo.size = size;
+	bufInfo.queueFamilyIndexCount = 0;
+	bufInfo.pQueueFamilyIndices = nullptr;
+	bufInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	bufInfo.flags = 0;
+	bufInfo.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+
+	VmaAllocationCreateInfo vmaInfo = {};
+	vmaInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+	vmaInfo.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+
+	VmaAllocationInfo ai = {};
+	buf.push_back({}); // Push a new empty entry
+	currentIt = std::prev(buf.end()); // Get iterator to it and fill the data
+
+	if (vmaCreateBuffer(g_vmaAlloc, &bufInfo, &vmaInfo, &currentIt->buf, &currentIt->alloc, &ai) == VK_SUCCESS) {
+		if (ai.pMappedData) {
+			currentIt->pMapped = (uint8_t *)ai.pMappedData;
+			currentIt->frame_last_used = g_currentFrame;
+			std::memcpy(currentIt->pMapped, pData, datasize);
+			if (pDataSec)
+				std::memcpy(currentIt->pMapped + datasize, pDataSec, size_sec);
+			if (vmaFlushAllocation(g_vmaAlloc, currentIt->alloc, 0, VkDeviceSize(datasize + size_sec)) == VK_SUCCESS) {
+				if (set) {
+					currentIt->set = slmCreateDescriptorSet(g_vkDevice, layout, g_slmDynBufDescPool);
+					slmBindUniformToSet(g_vkDevice, currentIt->set, 0, currentIt->buf);
+				} else {
+					currentIt->set = VK_NULL_HANDLE;
+				}
+				return true;
+			} else {
+				VkLogErr("slmBuffer(): Failed to flush. size = %u", size);
+				return false;
+			}
+		} else VkLogErr("ai.pMappedData is null in slmBuffer::Update()");
+	}
+	VkLogErr("slmBuffer: Allocation failed size = %u", size);
+	assert(false);
+	return false;
+}
+
+VkBuffer slmBuffer::GetBuffer()
+{
+	currentIt->frame_last_used = g_currentFrame;
+	return currentIt->buf;
+}
+
+VkDescriptorSet	slmBuffer::GetSet() const
+{
+	currentIt->frame_last_used = g_currentFrame;
+	return currentIt->set;
+}
+
+
+VkDescriptorSetLayout slmBuffer::layout = VK_NULL_HANDLE;
+
+
+void debug_matrix(const oapi::FMATRIX4 *m, bool bOnSceen)
+{
+	std::stringstream ss;
+	ss << "Matrix:\n";
+	ss << "[" << m->m11 << "," << m->m21 << "," << m->m31 << "," << m->m41 << "]\n";
+	ss << "[" << m->m12 << "," << m->m22 << "," << m->m32 << "," << m->m42 << "]\n";
+	ss << "[" << m->m13 << "," << m->m23 << "," << m->m33 << "," << m->m43 << "]\n";
+	ss << "[" << m->m14 << "," << m->m24 << "," << m->m34 << "," << m->m44 << "]\n";
+
+	if (bOnSceen) {
+		auto ds = oapiDebugString();
+		strcpy_s(ds, 256, ss.str().c_str());
+	} else {
+		VkLogInfo(ss.str().c_str());
+	}
+}
+
+/*
+slmSetManager::slmSetManager(VkDescriptorSetLayout lo, uint32_t frames)
+{
+	layout = lo;
+	frames_in_flight = frames;
+}
+slmSetManager::~slmSetManager()
+{
+	for (auto &x : sets) vkFreeDescriptorSets(g_vkDevice, g_slmDynBufDescPool, 1, &x.set);
+	sets.clear();
+}
+VkDescriptorSet slmSetManager::GetSet()
+{
+	// Reuse old set
+	uint32_t val = g_currentFrame - frames_in_flight;
+	for (auto &x : sets) if (x.frame <= val) {
+		x.frame = g_currentFrame;
+		return x.set;
+	}
+	// No free sets, create a new one
+	_setm set;
+	set.set = slmCreateDescriptorSet(g_vkDevice, layout, g_slmDynBufDescPool);
+	set.frame = g_currentFrame;
+	sets.push_back(set);
+	return set.set;
+}*/
+

@@ -5,6 +5,7 @@
 // Licensed under the MIT License
 // ==============================================================
 
+#include "DrawAPI.h"
 #include "VkSpherePatch.h"
 #include "VkContext.h"
 #include "VkSwapchain.h"
@@ -606,3 +607,70 @@ VBMESH VkCreateSpherePatch(
 		inwardWinding,
 		false);
 }
+
+
+
+
+
+// Light Emitter ============================================================================
+//
+VkLight::VkLight()
+{
+}
+
+VkLight::~VkLight()
+{
+}
+
+void VkLight::Reset()
+{
+	type = 0;
+	diffuse = FVECTOR3(0.0f);
+	attenuation = FVECTOR3(1.0f);
+	position = FVECTOR3(0.0f);
+}
+
+void VkLight::UpdateLight(const LightEmitter *le, const FVECTOR3 &pos, const FVECTOR3 &dir)
+{
+	position = pos;
+	const double *att = ((PointLight*)le)->GetAttenuation();
+	attenuation = FVECTOR3((float)att[0], (float)att[1], (float)att[2]);
+	param = FVECTOR4(0.0f);
+	direction = dir;
+
+	switch (le->GetType()) {
+	case LightEmitter::LT_NONE: {
+		type = 0;
+		diffuse = FVECTOR3(0.0f);
+		attenuation = FVECTOR3(1.0f);
+		return;
+	} break;
+	case LightEmitter::LT_POINT: {
+		type = 0;
+	} break;
+	case LightEmitter::LT_SPOT: {
+		type = 1;
+		float P = float(((SpotLight*)le)->GetPenumbra());
+		float U = float(((SpotLight*)le)->GetUmbra());
+		if (P > 3.05f) P = 3.05f;
+		if (U > 2.96f) U = 2.96f;
+		float cosp = cos(P * 0.5f);
+		float cosu = cos(U * 0.5f);
+		param.w = cosp;
+		param.z = 1.0f / (cosu - cosp);
+	} break;
+	case LightEmitter::LT_DIRECTIONAL: {
+		type = 2;
+	} break;
+	default:
+		break;
+	}
+
+	const float intensity = float(le->GetIntensity());
+	const FVECTOR4 &col_d = le->GetDiffuseColour();
+	diffuse.r = (col_d.r * intensity);
+	diffuse.g = (col_d.g * intensity);
+	diffuse.b = (col_d.b * intensity);
+}
+
+

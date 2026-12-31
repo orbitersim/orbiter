@@ -211,6 +211,7 @@ bool VkMesh::LoadFromHandle(MESHHANDLE hMesh)
 
 	RecomputeMeshBBox();
 	UpdateFlags();
+	UpdateMaterialsUBO();
 	ok = true;
 	return true;
 }
@@ -243,6 +244,7 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl)
 
 	ResetTransformations();
 	UpdateFlags();
+	UpdateMaterialsUBO();
 	ok = tpl.ok;
 }
 
@@ -454,6 +456,8 @@ int VkMesh::SetMaterial(const VkMatExt *mat, DWORD matidx, bool updateStatus)
 		materials[matidx].Specular.y = 0.0f;
 		materials[matidx].Specular.z = 0.0f;
 	}
+
+	bMaterialModified = true;
 	return 0;
 }
 
@@ -471,6 +475,8 @@ int VkMesh::SetMaterialEx(DWORD matidx, MatProp prop, const oapi::FVECTOR4 *in)
 {
 	if (matidx >= materials.size())
 		return 4;
+
+	bMaterialModified = true;
 
 	VkMatExt &m = materials[matidx];
 	if (in) {
@@ -898,6 +904,40 @@ bool VkMesh::BindAndDrawGroup(VkCommandBuffer cmd, DWORD grpIdx, uint32_t frameI
 	vkCmdDrawIndexed(cmd, uint32_t(g.geom->idx.size()), 1, 0, 0, 0);
 	return true;
 }
+
+void VkMesh::UpdateMaterialsUBO()
+{
+	assert(materials.size() <= 64);
+
+	uint32_t bytecount = sizeof(DX7MATERIAL) * std::max(1u, materials.size());
+
+	if (!materialUBO) {
+		//Allocate UBO if doesn't exist already
+		materialUBO = new slmBuffer(VkSwapchain::kMaxFramesInFlight, bytecount, true, "materialUBO");
+		bMaterialModified = true;
+	}
+
+	if (bMaterialModified) {
+		bMaterialModified = false;
+
+		// If no materials exists, create a default material. Shader slot must be filled with valid data
+		if (materials.size() == 0) {
+			DX7MATERIAL dx = {
+				oapi::FVECTOR4(1.0f, 1.0f, 1.0f, 1.0f),	oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 10.0f),
+				oapi::FVECTOR3(1.0f, 1.0f, 1.0f), oapi::FVECTOR3(0.0f, 0.0f, 0.0f)};
+			materialUBO->Update(&dx, sizeof(dx));
+			return;
+		}
+
+		//TODO: Store DX7 and PBR materials in a different storage ?
+		std::vector<DX7MATERIAL> dx(materials.size());
+		for (uint32_t i = 0; i < materials.size(); i++)
+			dx[i] = { materials[i].Diffuse, materials[i].Specular,
+			          materials[i].Ambient, materials[i].Emissive };
+		materialUBO->Update(dx.data(), bytecount);
+	}
+}
+
 
 void VkMesh::UpdateTangentSpace(
 	VkNMVERTEX *pVrt,
