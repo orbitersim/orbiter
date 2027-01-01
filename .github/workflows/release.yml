@@ -46,7 +46,7 @@ jobs:
     steps:
     - uses: actions/download-artifact@v8
 
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       id: cache-textures
       name: Cache Texture Package
       with:
