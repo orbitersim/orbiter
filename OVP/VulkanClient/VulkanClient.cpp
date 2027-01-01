@@ -293,6 +293,7 @@ HWND VulkanClient::clbkCreateRenderWindow()
 
 	VIDEODATA *data = GetVideoData();
 	bFullscreen = false;
+	g_currentFrame = 3;
 
 	HWND hWnd = GraphicsClient::clbkCreateRenderWindow();
 	if (!hWnd) {
@@ -368,6 +369,8 @@ HWND VulkanClient::clbkCreateRenderWindow()
 
 	viewW = swapchain->Extent().width;
 	viewH = swapchain->Extent().height;
+
+	slmBuffer::Allocate();
 
 	VkVObject::GlobalInit(this);
 	meshMgr = std::make_unique<VkMeshMgr>(this);
@@ -726,8 +729,6 @@ void VulkanClient::clbkCloseSession(bool fastclose)
 	if (ctx && ctx->Device())
 		vkDeviceWaitIdle(ctx->Device());
 
-	slmDynamicBufferReleaseAll();
-
 	scene.reset();
 	if (meshMgr)
 		meshMgr->DeleteAll();
@@ -822,6 +823,12 @@ void VulkanClient::DestroyAllSurfaces()
 		delete s;
 	surfaceCatalog.clear();
 	frameCounter = 0;
+
+	extern VkDescriptorPool g_vkSurfNatDescPool;
+	if (g_vkSurfNatDescPool) {
+		vkDestroyDescriptorPool(g_vkDevice, g_vkSurfNatDescPool, nullptr);
+		g_vkSurfNatDescPool = VK_NULL_HANDLE;
+	}
 }
 
 // Drawing tools do not hold device resources, so they are not tied to a session
@@ -875,7 +882,11 @@ void VulkanClient::clbkDestroyRenderWindow(bool fastclose)
 	delete g_pNorm_Dummy;
 	delete g_pEmis_Dummy;
 	delete g_pDiff_Dummy;
-	
+
+	for (auto &x : g_Layouts) vkDestroyDescriptorSetLayout(g_vkDevice, x, nullptr);
+	g_Layouts.clear();
+
+	slmBuffer::Destroy();
 	scene.reset();
 	meshMgr.reset();
 	DestroyAllBuffers();

@@ -96,9 +96,6 @@ void VkMeshRenderer::Destroy()
 		const VkDevice dev = ctx->Device();
 		DestroyPipelines();
 
-		for (auto &x : g_Layouts) vkDestroyDescriptorSetLayout(dev, x, nullptr);
-		g_Layouts.clear();
-
 		for (FrameResources &fr : frames) {
 			for (UboChunk &c : fr.uboChunks)
 				c.buf.Destroy(*ctx);
@@ -159,6 +156,15 @@ void VkMeshRenderer::Destroy()
 			vkDestroySampler(dev, samplerPoint, nullptr);
 			samplerPoint = VK_NULL_HANDLE;
 		}
+		if (g_VesselPipelines.Simplified.pipelineLayout != VK_NULL_HANDLE) 
+			vkDestroyPipelineLayout(dev, g_VesselPipelines.Simplified.pipelineLayout, nullptr);
+		if (g_VesselPipelines.Metalness.pipelineLayout != VK_NULL_HANDLE)
+			vkDestroyPipelineLayout(dev, g_VesselPipelines.Metalness.pipelineLayout, nullptr);
+		if (g_VesselPipelines.Metalness2.pipelineLayout != VK_NULL_HANDLE)
+			vkDestroyPipelineLayout(dev, g_VesselPipelines.Metalness2.pipelineLayout, nullptr);
+
+		g_VesselPipelines = {};
+		g_DescLo = {};
 	}
 
 	cachedColorFmt = VK_FORMAT_UNDEFINED;

@@ -22,7 +22,7 @@ extern __int64 g_qpcFrq;
 extern uint32_t g_currentFrame;
 
 std::map<VkFormat, ddsCode> g_VkDX = {};
-std::vector<VkDescriptorSetLayout> g_Layouts = {};
+std::list<VkDescriptorSetLayout> g_Layouts = {};
 
 double utiGetTime()
 {
@@ -651,10 +651,55 @@ VkFormat ddsGetFormat(const DdsHeader& hdr)
 }
 
 
+// =========================================================================================
+//
+VkShaderModule VkLoadShader(VkDevice dev, const char* spirv_filename)
+{
+	if (std::filesystem::exists(spirv_filename) == false) {
+		VkLogErr("Shader file [%s] not found.", spirv_filename);
+		return VK_NULL_HANDLE;
+	}
+
+	uint32_t bsize = std::filesystem::file_size(spirv_filename);
+	std::ifstream file(spirv_filename, std::ios::binary);
+	if (!file.is_open() || bsize < 4) {
+		VkLogErr("Failed to open shader file [%s] size=%u", spirv_filename, bsize);
+		return VK_NULL_HANDLE;
+	}
+
+	VkShaderModuleCreateInfo modinfo = {};
+	if (bsize & 0x3) VkLogErr("Shader size not multiple of 4");
+	char* pData = new char[bsize];
+	memset(pData, 0, bsize);
+
+	file.read((char*)pData, bsize);
+
+	modinfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+	modinfo.pNext = NULL;
+	modinfo.flags = 0;
+	modinfo.codeSize = bsize;
+	modinfo.pCode = (uint32_t*)pData;
+	
+	VkShaderModule sm = VK_NULL_HANDLE;
+	if (vkCreateShaderModule(dev, &modinfo, NULL, &sm) != VK_SUCCESS) {
+		VkLogErr("vkCreateShaderModule() failed. For file [%s]", spirv_filename);
+	}
+	delete[] pData;
+	file.close();
+	VkLogAlw("Loaded Shader [%s] Size = %u", spirv_filename, bsize);
+	return sm;
+}
 
 
 
 
+
+// =========================================================================================
+// Set & Layout Manager (slm)
+//
+
+VkDescriptorPool g_slmDynBufDescPool = VK_NULL_HANDLE;
+std::list<slmBuffer*> g_slmDynBufAlloc = {};
 
 VkDescriptorSetLayout slmCreateSamplerLayout(VkDevice dev, const std::vector<gcSmpDesc> &smp)
 {
@@ -667,7 +712,7 @@ VkDescriptorSetLayout slmCreateSamplerLayout(VkDevice dev, const std::vector<gcS
 		Desc.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
 		Desc.stageFlags = x.flags;
 		Desc.pImmutableSamplers = &x.smp;
-		Bindings.push_back(Desc);	
+		Bindings.push_back(Desc);
 	}
 
 	VkDescriptorSetLayoutCreateInfo dslc = {};
@@ -789,51 +834,29 @@ void slmBindImageToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, const c
 
 // =========================================================================================
 //
-VkShaderModule VkLoadShader(VkDevice dev, const char* spirv_filename)
+slmBuffer::slmBuffer(uint32_t _frames, uint32_t _size, bool bSet, const char* dbg_name)
 {
-	if (std::filesystem::exists(spirv_filename) == false) {
-		VkLogErr("Shader file [%s] not found.", spirv_filename);
-		return VK_NULL_HANDLE;
-	}
-
-	uint32_t bsize = std::filesystem::file_size(spirv_filename);
-	std::ifstream file(spirv_filename, std::ios::binary);
-	if (!file.is_open() || bsize < 4) {
-		VkLogErr("Failed to open shader file [%s] size=%u", spirv_filename, bsize);
-		return VK_NULL_HANDLE;
-	}
-
-	VkShaderModuleCreateInfo modinfo = {};
-	if (bsize & 0x3) VkLogErr("Shader size not multiple of 4");
-	char* pData = new char[bsize];
-	memset(pData, 0, bsize);
-
-	file.read((char*)pData, bsize);
-
-	modinfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-	modinfo.pNext = NULL;
-	modinfo.flags = 0;
-	modinfo.codeSize = bsize;
-	modinfo.pCode = (uint32_t*)pData;
-	
-	VkShaderModule sm = VK_NULL_HANDLE;
-	if (vkCreateShaderModule(dev, &modinfo, NULL, &sm) != VK_SUCCESS) {
-		VkLogErr("vkCreateShaderModule() failed. For file [%s]", spirv_filename);
-	}
-	delete[] pData;
-	file.close();
-	VkLogAlw("Loaded Shader [%s] Size = %u", spirv_filename, bsize);
-	return sm;
+	set = bSet;
+	size = _size;
+	frames_in_flight = _frames;
+	if (!g_slmDynBufDescPool) slmBuffer::Allocate();
+	g_slmDynBufAlloc.push_back(this);
+	VkLogDbg("New slmBuffer() size=%u this=0x%X [%s]", size, this, dbg_name);
 }
 
+// =========================================================================================
+//
+slmBuffer::~slmBuffer()
+{
+	VkLogDbg("Free slmBuffer() this=0x%X, InstanceCount=%u", this, buf.size());
+	for (auto &x : buf)	if (x.buf) vmaDestroyBuffer(g_vmaAlloc, x.buf, x.alloc);
+	buf.clear();
+	g_slmDynBufAlloc.remove(this);
+}
 
 // =========================================================================================
-// Set & Layout Manager (slm)
 //
-VkDescriptorPool g_slmDynBufDescPool = VK_NULL_HANDLE;
-std::list<slmBuffer*> g_slmDynBufAlloc = {};
-
-void slmAllocateDynamicBufferPool()
+void slmBuffer::Allocate()
 {
 	if (g_slmDynBufDescPool) return;
 
@@ -850,64 +873,35 @@ void slmAllocateDynamicBufferPool()
 		VkLogErr("slmBufferPool() vkCreateDescriptorPool Failed.");
 	}
 
-	VkLogInfo("sizeof(slmBuffer) = %u", sizeof(slmBuffer));
-	VkLogInfo("sizeof(slmBuffer::_buf) = %u", sizeof(slmBuffer::_buf));
-	VkLogInfo("sizeof(VkLight) = %u", sizeof(VkLight));
+	if (!layout) {
+		std::vector<gcLayoutDesc> dlo;
+		dlo.push_back({ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
+		layout = slmCreateLayout(g_vkDevice, dlo);
+	}
 }
 
 // =========================================================================================
 //
-void slmDynamicBufferReleaseAll()
+void slmBuffer::Destroy()
 {
-	oapiWriteLog("slmDynamicBufferReleaseAll()");
+	layout = VK_NULL_HANDLE;
 
+	//delete UBOs
 	std::list<slmBuffer*> duplica(g_slmDynBufAlloc);
-
 	uint32_t count = 0, largest = 0;
 	for (auto *x : duplica) {
 		count++;
 		if (x->Count() > largest) largest = x->Count();
 		delete x;
 	}
-	oapiWriteLog("slmDynamicBufferReleaseAll() Finished");
 
-	vkDestroyDescriptorPool(g_vkDevice, g_slmDynBufDescPool, nullptr);
-	g_slmDynBufDescPool = VK_NULL_HANDLE;
+	if (g_slmDynBufDescPool) {
+		vkDestroyDescriptorPool(g_vkDevice, g_slmDynBufDescPool, nullptr);
+		g_slmDynBufDescPool = VK_NULL_HANDLE;
+	}
 
 	VkLogInfo("slmBuffer() Released count=%u, largest=%u", count, largest);
 	assert(g_slmDynBufAlloc.size() == 0);
-}
-
-// =========================================================================================
-//
-slmBuffer::slmBuffer(uint32_t _frames, uint32_t _size, bool bSet, const char* dbg_name)
-{
-	set = bSet;
-	size = _size;
-	frames_in_flight = _frames;
-
-	if (!layout) { // layout is static
-		std::vector<gcLayoutDesc> dlo;
-		dlo.push_back({ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
-		layout = slmCreateLayout(g_vkDevice, dlo);
-	}
-
-	if (!g_slmDynBufDescPool) slmAllocateDynamicBufferPool();
-
-	g_slmDynBufAlloc.push_back(this);
-	VkLogDbg("New slmBuffer() size=%u this=0x%X [%s]", size, this, dbg_name);
-}
-
-// =========================================================================================
-//
-slmBuffer::~slmBuffer()
-{
-	VkLogDbg("Free slmBuffer() this=0x%X, InstanceCount=%u", this, buf.size());
-	//for (auto &x : buf)	if (x.pMapped) vmaUnmapMemory(g_vmaAlloc, x.alloc);
-	//for (auto &x : buf)	if (x.set) vkFreeDescriptorSets(g_vkDevice, g_slmDynBufDescPool, 1, &(x.set));
-	for (auto &x : buf)	if (x.buf) vmaDestroyBuffer(g_vmaAlloc, x.buf, x.alloc);
-	buf.clear();
-	g_slmDynBufAlloc.remove(this);
 }
 
 // =========================================================================================

@@ -96,7 +96,7 @@ struct ddsCode {
 #pragma pack(pop)
 
 
-extern std::vector<VkDescriptorSetLayout> g_Layouts;
+extern std::list<VkDescriptorSetLayout> g_Layouts;
 
 constexpr uint32_t MakeFourCC(char a, char b, char c, char d)
 {
@@ -121,7 +121,6 @@ VkShaderModule VkLoadShader(VkDevice dev, const char* spirv_filename);
 //
 void	slmBindUniformToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, VkBuffer pBuf);
 void	slmBindImageToSet(VkDevice dev, VkDescriptorSet set, uint32_t slot, const class VkSurfNative *pImage, VkSampler smp = VK_NULL_HANDLE);
-void	slmDynamicBufferReleaseAll();
 
 VkDescriptorSet			slmCreateDescriptorSet(VkDevice dev, VkDescriptorSetLayout lo, VkDescriptorPool pool);
 VkDescriptorSetLayout	slmCreateSamplerLayout(VkDevice dev, const std::vector<gcSmpDesc> &smp);
@@ -270,6 +269,9 @@ public:
 	VkBuffer		GetBuffer();
 	VkDescriptorSet	GetSet() const;
 	VkDescriptorSetLayout GetLayout() { return layout; }
+
+	static void		Destroy();
+	static void		Allocate();
 
 private:
 	bool					set = false;

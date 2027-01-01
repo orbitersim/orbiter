@@ -82,9 +82,9 @@ struct _sDescLo
 
 struct g_sPipelines
 {
-	_sDescLo Metalness;		//Metalness shader
-	_sDescLo Metalness2;	//Extended metalness shader
-	_sDescLo Simplified;	//Basic DX7 combatibility shader
+	_sDescLo Metalness = {};	//Metalness shader
+	_sDescLo Metalness2 = {};	//Extended metalness shader
+	_sDescLo Simplified = {};	//Basic DX7 combatibility shader
 };
 
 

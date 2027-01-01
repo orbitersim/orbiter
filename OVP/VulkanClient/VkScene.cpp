@@ -54,6 +54,8 @@ VkScene::~VkScene()
 			}
 		}
 	}
+	g_pSceneConstUBO = nullptr;
+	g_pLightsUBO = nullptr;
 	planetList.clear();
 	DeleteAllVisuals();
 	planetRenderer.reset();

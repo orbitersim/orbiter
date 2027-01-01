@@ -81,10 +81,12 @@ void VkContext::Destroy()
 	if (allocator != VK_NULL_HANDLE) {
 		vmaDestroyAllocator(allocator);
 		allocator = VK_NULL_HANDLE;
+		g_vmaAlloc = VK_NULL_HANDLE;
 	}
 	if (device.device != VK_NULL_HANDLE) {
 		vkb::destroy_device(device);
 		device = vkb::Device{};
+		g_vkDevice = VK_NULL_HANDLE;
 	}
 	graphicsQueue = presentQueue = VK_NULL_HANDLE;
 	graphicsFamily = presentFamily = 0;
