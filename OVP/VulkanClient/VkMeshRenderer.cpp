@@ -28,7 +28,7 @@
 
 extern slmBuffer* g_pSceneConstUBO;
 
-g_sPipelines g_Pipelines = {};
+g_sPipelines g_VesselPipelines = {};
 g_sDescLo g_DescLo = {};
 
 namespace {
@@ -228,8 +228,8 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	sampler.push_back({ 0, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Diffuse map
 	sampler.push_back({ 1, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Normal map
 	sampler.push_back({ 2, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Emission map
-	g_Pipelines.Simplified.loSampler = slmCreateSamplerLayout(dev, sampler);
-	g_Pipelines.Simplified.setSampler = slmCreateDescriptorSet(dev, g_Pipelines.Simplified.loSampler, uboDescPool);
+	g_VesselPipelines.Simplified.loSampler = slmCreateSamplerLayout(dev, sampler);
+	g_VesselPipelines.Simplified.setSampler = slmCreateDescriptorSet(dev, g_VesselPipelines.Simplified.loSampler, uboDescPool);
 	
 
 	sampler.clear();
@@ -239,8 +239,8 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	sampler.push_back({ 3, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Normal map
 	sampler.push_back({ 4, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Emission map
 	sampler.push_back({ 5, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Heat map
-	g_Pipelines.Metalness.loSampler = slmCreateSamplerLayout(dev, sampler);
-	g_Pipelines.Metalness.setSampler = slmCreateDescriptorSet(dev, g_Pipelines.Metalness.loSampler, uboDescPool);
+	g_VesselPipelines.Metalness.loSampler = slmCreateSamplerLayout(dev, sampler);
+	g_VesselPipelines.Metalness.setSampler = slmCreateDescriptorSet(dev, g_VesselPipelines.Metalness.loSampler, uboDescPool);
 
 	
 	sampler.clear();
@@ -253,8 +253,8 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	sampler.push_back({ 6, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Specular map
 	sampler.push_back({ 7, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Translucence map
 	sampler.push_back({ 8, VK_SHADER_STAGE_FRAGMENT_BIT, samplerWrap });	// Transmittance map
-	g_Pipelines.Metalness2.loSampler = slmCreateSamplerLayout(dev, sampler);
-	g_Pipelines.Metalness2.setSampler = slmCreateDescriptorSet(dev, g_Pipelines.Metalness2.loSampler, uboDescPool);
+	g_VesselPipelines.Metalness2.loSampler = slmCreateSamplerLayout(dev, sampler);
+	g_VesselPipelines.Metalness2.setSampler = slmCreateDescriptorSet(dev, g_VesselPipelines.Metalness2.loSampler, uboDescPool);
 
 	
 	//
@@ -266,7 +266,7 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	texLo.push_back({ 2, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Emission
 	texLo.push_back({ 3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Texture toggles
 	g_DescLo.Simplified = slmCreateLayout(dev, texLo); // DirectX 7 compatibility shader
-	g_Pipelines.Simplified.loTexture = g_DescLo.Simplified;
+	g_VesselPipelines.Simplified.loTexture = g_DescLo.Simplified;
 
 	texLo.clear();
 	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Diffuse
@@ -277,7 +277,7 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	texLo.push_back({ 5, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Heat map
 	texLo.push_back({ 6, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Texture toggles
 	g_DescLo.Metalness = slmCreateLayout(dev, texLo);
-	g_Pipelines.Metalness.loTexture = g_DescLo.Metalness;
+	g_VesselPipelines.Metalness.loTexture = g_DescLo.Metalness;
 
 	texLo.clear();
 	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Diffuse
@@ -291,7 +291,7 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	texLo.push_back({ 8, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, VK_SHADER_STAGE_FRAGMENT_BIT }); // Transmittance map
 	texLo.push_back({ 9, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Texture toggles
 	g_DescLo.Metalness2 = slmCreateLayout(dev, texLo);
-	g_Pipelines.Metalness2.loTexture = g_DescLo.Metalness2;
+	g_VesselPipelines.Metalness2.loTexture = g_DescLo.Metalness2;
 
 
 	// ShadowMap and shadow data
@@ -300,19 +300,6 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	texLo.push_back({ 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT }); // Shadow Map
 	texLo.push_back({ 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT }); //Shadow data
 	g_DescLo.Shadow = slmCreateLayout(dev, texLo);
-
-
-	/*
-	std::vector<gcLayoutDesc> perMesh;
-	//SceneData
-	perMesh.push_back({ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
-	//MeshMaterials
-	perMesh.push_back({ 1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
-	//LocalLights
-	perMesh.push_back({ 2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT });
-	g_Pipelines.MainUBOLayout = slmCreateLayout(dev, perMesh);
-	*/
-
 
 
 	VkDescriptorSetLayoutBinding uboBinding{};
@@ -364,20 +351,6 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 		return false;
 	}
 
-	VkDescriptorPoolSize uboPoolSize{};
-	uboPoolSize.type            = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-	uboPoolSize.descriptorCount = 128;
-
-	VkDescriptorPoolCreateInfo uboPci{};
-	uboPci.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-	uboPci.maxSets       = 128;
-	uboPci.poolSizeCount = 1;
-	uboPci.pPoolSizes    = &uboPoolSize;
-	if (vkCreateDescriptorPool(dev, &uboPci, nullptr, &uboDescPool) != VK_SUCCESS) {
-		VkLogErr("VkMeshRenderer: vkCreateDescriptorPool(ubo) failed");
-		return false;
-	}
-
 	const VkDescriptorSetLayout meshSets[2] = { uboSetLayout, texSetLayout };
 	VkPipelineLayoutCreateInfo meshPlci{};
 	meshPlci.sType          = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -418,7 +391,7 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 	//
 	// Simplified vessel pipeline ----------------------------------------------------
 	//
-	auto &pipe = g_Pipelines.Simplified;
+	auto &pipe = g_VesselPipelines.Simplified;
 
 	VkDescriptorSetLayout vesselSets[5];
 	vesselSets[VkMeshSets::Scene] = slmBuffer::layout;
@@ -441,6 +414,8 @@ bool VkMeshRenderer::CreateSamplersAndLayouts()
 
 	if (vkCreatePipelineLayout(dev, &vesselPlci, nullptr, &pipe.pipelineLayout) != VK_SUCCESS) {
 		VkLogErr("VkMeshRenderer: vkCreatePipelineLayout(mesh) failed");
+	}
+
 	VkPushConstantRange wfRange{};
 	wfRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	wfRange.offset     = 0;
@@ -491,6 +466,9 @@ bool VkMeshRenderer::EnsurePipelines()
 	VkShaderModule wfVs   = VkCreateShaderModuleFromBytes(dev, g_SceneLineVertSpv, sizeof(g_SceneLineVertSpv));
 	VkShaderModule wfFs   = VkCreateShaderModuleFromBytes(dev, g_SceneLineFragSpv, sizeof(g_SceneLineFragSpv));
 
+	VkShaderModule simpVs = VkLoadShader(dev, "Modules/glsl/MeshVessel.vert.spv");
+	VkShaderModule simpFs = VkLoadShader(dev, "Modules/glsl/MeshVessel.frag.spv");
+
 	auto destroyModules = [&]() {
 		if (meshVs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, meshVs, nullptr);
 		if (meshFs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, meshFs, nullptr);
@@ -502,9 +480,12 @@ bool VkMeshRenderer::EnsurePipelines()
 		if (baFs != VK_NULL_HANDLE)   vkDestroyShaderModule(dev, baFs, nullptr);
 		if (wfVs != VK_NULL_HANDLE)   vkDestroyShaderModule(dev, wfVs, nullptr);
 		if (wfFs != VK_NULL_HANDLE)   vkDestroyShaderModule(dev, wfFs, nullptr);
+		if (simpVs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, simpVs, nullptr);
+		if (simpFs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, simpFs, nullptr);
 	};
 
-	if (meshVs == VK_NULL_HANDLE || meshFs == VK_NULL_HANDLE ||
+	if (simpVs == VK_NULL_HANDLE || simpFs == VK_NULL_HANDLE ||
+		meshVs == VK_NULL_HANDLE || meshFs == VK_NULL_HANDLE ||
 	    bbVs == VK_NULL_HANDLE || bbFs == VK_NULL_HANDLE ||
 	    tileVs == VK_NULL_HANDLE || tileFs == VK_NULL_HANDLE ||
 	    baVs == VK_NULL_HANDLE || baFs == VK_NULL_HANDLE ||
@@ -647,7 +628,14 @@ bool VkMeshRenderer::EnsurePipelines()
 		{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkVertexXYZ, x) }
 	};
 
-	const bool ok =
+	auto &var = g_VesselPipelines.Simplified.variants;
+	auto &vpl1 = g_VesselPipelines.Simplified.pipelineLayout;
+
+	bool ok =
+		buildPipe(simpVs, simpFs, vpl1, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, true, true, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, var[VkMeshPass::Opaque]) &&
+		buildPipe(simpVs, simpFs, vpl1, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, true, false, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, var[VkMeshPass::Translucent]) &&
+		buildPipe(simpVs, simpFs, vpl1, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, true, false, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, var[VkMeshPass::Additive]) &&
+		buildPipe(simpVs, simpFs, vpl1, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, false, false, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, var[VkMeshPass::HudOverlay]) &&
 		buildPipe(meshVs, meshFs, meshPipeLayout, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, true,  true,  VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeOpaque) &&
 		buildPipe(meshVs, meshFs, meshPipeLayout, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, true,  false, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeTranslucent) &&
 		buildPipe(meshVs, meshFs, meshPipeLayout, sizeof(VkNMVERTEX), VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, VK_CULL_MODE_BACK_BIT, 4, meshAttrs, true,  false, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,                 pipeAdditive) &&
@@ -658,30 +646,6 @@ bool VkMeshRenderer::EnsurePipelines()
 		buildPipe(baVs,   baFs,   meshPipeLayout,      sizeof(VkBAVertex), VK_PRIMITIVE_TOPOLOGY_POINT_LIST,    VK_CULL_MODE_NONE,     5, baAttrs,   false, false, VK_BLEND_FACTOR_ONE,       VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeBeaconArray) &&
 		buildPipe(wfVs,   wfFs,   wireframePipeLayout, sizeof(VkVertexXYZ), VK_PRIMITIVE_TOPOLOGY_LINE_LIST,    VK_CULL_MODE_NONE,     1, wfAttrs,   true,  false, VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, pipeWireframe);
 
-
-	VkShaderModule simpleVs = VkLoadShader(dev, "Modules/glsl/MeshVessel.vert.spv");
-	VkShaderModule simpleFs = VkLoadShader(dev, "Modules/glsl/MeshVessel.frag.spv");
-
-	std::vector<VkPipeline> sV(4);
-	auto &vpl = g_Pipelines.Simplified.pipelineLayout;
-
-	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, true, true, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, sV[0]);
-	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, true, false, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, sV[1]);
-	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, true, false, VK_BLEND_FACTOR_ONE, sV[2]);
-	ok &= buildPipe(simpleVs, simpleFs, vpl, 4, meshAttrs, false, false, VK_BLEND_FACTOR_ONE, sV[3]);
-
-	g_Pipelines.Simplified.variants[VkMeshPass::Opaque] = sV[0];
-	g_Pipelines.Simplified.variants[VkMeshPass::Translucent] = sV[1];
-	g_Pipelines.Simplified.variants[VkMeshPass::Additive] = sV[2];
-	g_Pipelines.Simplified.variants[VkMeshPass::HudOverlay] = sV[3];
-
-	vkDestroyShaderModule(dev, simpleVs, nullptr);
-	vkDestroyShaderModule(dev, simpleFs, nullptr);
-	vkDestroyShaderModule(dev, meshVs, nullptr);
-	vkDestroyShaderModule(dev, meshFs, nullptr);
-	vkDestroyShaderModule(dev, bbVs, nullptr);
-	vkDestroyShaderModule(dev, bbFs, nullptr);
-	
 	destroyModules();
 
 	if (!ok) {
@@ -714,17 +678,17 @@ void VkMeshRenderer::DestroyPipelines()
 	killPipe(pipeHud);
 	killPipe(pipeBaseUnderShadow);
 	killPipe(pipeBillboard);
-  killPipe(pipeBaseTile);
+	killPipe(pipeBaseTile);
 	killPipe(pipeBeaconArray);
 	killPipe(pipeWireframe);
 
-	for (auto &x : g_Pipelines.Simplified.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
-	for (auto &x : g_Pipelines.Metalness.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
-	for (auto &x : g_Pipelines.Metalness2.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
+	for (auto &x : g_VesselPipelines.Simplified.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
+	for (auto &x : g_VesselPipelines.Metalness.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
+	for (auto &x : g_VesselPipelines.Metalness2.variants) if (x.second) vkDestroyPipeline(dev, x.second, nullptr);
 
-	g_Pipelines.Simplified.variants.clear();
-	g_Pipelines.Metalness.variants.clear();
-	g_Pipelines.Metalness2.variants.clear();
+	g_VesselPipelines.Simplified.variants.clear();
+	g_VesselPipelines.Metalness.variants.clear();
+	g_VesselPipelines.Metalness2.variants.clear();
 }
 
 void VkMeshRenderer::BeginFrame(uint32_t frameIdx)

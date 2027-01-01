@@ -851,7 +851,7 @@ bool VkVVessel::RenderStage(VkCommandBuffer cmd, bool internalPass, bool translu
 
 		// Select a renderer (pipeline) for a mesh
 		//
-		auto &pipe = g_Pipelines.Simplified;
+		auto &pipe = g_VesselPipelines.Simplified;
 		VkPipelineLayout layout = pipe.pipelineLayout;	// Pipeline layout
 
 		//Bind scene constants

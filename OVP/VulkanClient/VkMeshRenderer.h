@@ -29,7 +29,7 @@ enum class VkMeshPass : uint8_t {
 	Translucent = 1, ///< Depth test on, depth write off, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
 	Additive = 2,    ///< Depth test on, depth write off, additive blend (SRC_ALPHA, ONE)
 	HudOverlay = 3,  ///< Depth test off, depth write off, additive blend (SRC_ALPHA, ONE)
-  BaseUnderShadow = 4 ///< Depth test off, depth write off, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
+	BaseUnderShadow = 4, ///< Depth test off, depth write off, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
 	None = 255
 };
 
@@ -278,7 +278,7 @@ private:
 	std::array<FrameResources, VkSwapchain::kMaxFramesInFlight> frames{};
 };
 
-extern g_sPipelines g_Pipelines;
+extern g_sPipelines g_VesselPipelines;
 extern g_sDescLo g_DescLo;
 
 #endif // !__VKCLIENT_VKMESHRENDERER_H
