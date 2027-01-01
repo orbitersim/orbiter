@@ -18,6 +18,7 @@
 #include "stb_image.h"
 #include "stb_image_writer.h"
 
+#include "VkMeshRenderer.h"
 #include "VkAbstract.h"
 #include "VkSurface.h"
 #include "VkContext.h"
@@ -39,6 +40,14 @@ extern std::map<VkFormat, ddsCode> g_VkDX;
 // Format VK_FORMAT_R8G8B8A8_UNORM (37) not supported by DDS
 // -----------------------------------------------------------------------------------------
 
+VkSurfNative* g_pRoug_Dummy = nullptr;
+VkSurfNative* g_pMetl_Dummy = nullptr;
+VkSurfNative* g_pNorm_Dummy = nullptr;
+VkSurfNative* g_pEmis_Dummy = nullptr;
+VkSurfNative* g_pDiff_Dummy = nullptr;
+VkDescriptorPool g_vkSurfNatDescPool = VK_NULL_HANDLE;
+
+
 namespace {
 
 constexpr uint32_t kDdsMagic      = 0x20534444u; // "DDS "
@@ -59,18 +68,6 @@ void DecodeRgb565(uint16_t c, uint8_t &r, uint8_t &g, uint8_t &b)
 	r = (uint8_t)(((c >> 11) & 0x1Fu) * 255u / 31u);
 	g = (uint8_t)(((c >> 5) & 0x3Fu) * 255u / 63u);
 	b = (uint8_t)((c & 0x1Fu) * 255u / 31u);
-}
-
-
-void SwapRGBA_BGRA(uint8_t* data, uint32_t pixels)
-{
-	uint32_t* raw = (uint32_t*)data;
-	for (uint32_t i = 0; i < pixels; i++) {
-		uint32_t  z = raw[i];
-		raw[i] &= 0xFF00FF00;
-		raw[i] |= (z & 0x000000FF) << 16;
-		raw[i] |= (z & 0x00FF0000) >> 16;
-	}
 }
 
 void DecodeBc1ColorBlock(
@@ -398,6 +395,10 @@ bool VkSurfNative::AllocateGpuImage(
 	imageUsage = usage;
 	hasAlpha   = alpha;
 	hostVisible = host;
+	
+	VkImageViewType type = VK_IMAGE_VIEW_TYPE_2D;
+	//if (viewType == 1) type = VK_IMAGE_VIEW_TYPE_CUBE;
+	//if (viewType == 2) type = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
 
 	VkImageCreateInfo imgInfo{};
 	imgInfo.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -436,7 +437,7 @@ bool VkSurfNative::AllocateGpuImage(
 	VkImageViewCreateInfo viewInfo{};
 	viewInfo.sType    = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	viewInfo.image    = image;
-	viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	viewInfo.viewType = type;
 	viewInfo.format   = format;
 	viewInfo.components.r = VK_COMPONENT_SWIZZLE_IDENTITY;
 	viewInfo.components.g = VK_COMPONENT_SWIZZLE_IDENTITY;
@@ -930,7 +931,7 @@ bool VkSurfNative::ComputeDdsByteSize(const uint8_t *bytes, size_t maxBytes, siz
 }
 
 
-VkSurfNative *VkSurfNative::CreateFilled(VkSwapchain *swap, uint32_t w, uint32_t h, uint32_t abgr, uint32_t nch)
+VkSurfNative *VkSurfNative::CreateFilled(VkSwapchain &swap, uint32_t w, uint32_t h, uint32_t abgr, uint32_t nch)
 {
 	VkImageUsageFlags usage =
 		VK_IMAGE_USAGE_SAMPLED_BIT |
@@ -957,7 +958,7 @@ VkSurfNative *VkSurfNative::CreateFilled(VkSwapchain *swap, uint32_t w, uint32_t
 		if (nch > 2) { bgra[x++] = b; bgra[x++] = a; }
 	}
 
-	auto *surf = new VkSurfNative(*swap);
+	auto *surf = new VkSurfNative(swap);
 	surf->flags = OAPISURFACE_TEXTURE;
 	surf->sourcePath = "";
 	surf->SetName("CreateFilled()");
@@ -1964,6 +1965,115 @@ bool VkSurfNative::EnsureTempBlitImage()
 		return false;
 	}
 	return true;
+}
+
+
+// -----------------------------------------------------------------------------------------------
+//
+const VkDescriptorSet VkSurfNative::GetSet(const VkDescriptorSetLayout lo)
+{
+	// See if a set is already allocated and bind
+	if (Sets.find(lo) != Sets.end()) return Sets[lo];
+
+	const VkDevice vkDevice = ctx->Device();
+
+	auto pNorm = GetMap(MAP_NORMAL);
+	auto pEmis = GetMap(MAP_EMISSION);
+	auto pRoug = GetMap(MAP_ROUGHNESS);
+	auto pMetl = GetMap(MAP_METALNESS);
+	auto pSpec = GetMap(MAP_SPECULAR);
+	auto pTrlu = GetMap(MAP_TRANSLUCENCE);
+	auto pTrtm = GetMap(MAP_TRANSMITTANCE);
+	auto pHeat = GetMap(MAP_HEAT);
+	auto pRefl = GetMap(MAP_REFLECTION);	// Old PBR shader (obsolete)
+
+	// Record map availability information to a constant buffer
+	// This is constant data, does not change during existance of the surface.
+	if (uboMaps == VK_NULL_HANDLE) {
+		bMaps.bNorm = (pNorm != nullptr);
+		bMaps.bEmis = (pEmis != nullptr);
+		bMaps.bRoug = (pRoug != nullptr);
+		bMaps.bMetl = (pMetl != nullptr);
+		bMaps.bSpec = (pSpec != nullptr);
+		bMaps.bTrlu = (pTrlu != nullptr);
+		bMaps.bTrtm = (pTrtm != nullptr);
+		bMaps.bHeat = (pHeat != nullptr);
+		bMaps.bRefl = (pRefl != nullptr);
+		uboMaps = new slmBuffer(VkSwapchain::kMaxFramesInFlight, sizeof(ubMaps), false, "uboMaps");
+		uboMaps->Update(&bMaps);
+	}
+
+	// Create global Pool for descriptor sets
+	//
+	if (g_vkSurfNatDescPool == VK_NULL_HANDLE) {
+		VkDescriptorPoolSize poolSize[2];
+		poolSize[0].type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+		poolSize[0].descriptorCount = 4095;
+		poolSize[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+		poolSize[1].descriptorCount = 1023;
+
+		VkDescriptorPoolCreateInfo dpcInfo = {};
+		dpcInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+		dpcInfo.maxSets = 4095;
+		dpcInfo.poolSizeCount = 2;
+		dpcInfo.pPoolSizes = poolSize;
+		if (vkCreateDescriptorPool(vkDevice, &dpcInfo, nullptr, &g_vkSurfNatDescPool) != VK_SUCCESS) {
+			VkLogErr("VkSurfNative::GetDescriptorSet() vkCreateDescriptorPool Failed.");
+			return VK_NULL_HANDLE;
+		}
+	}
+
+
+	// Create a Set and bind textures to the Set
+	//
+	VkDescriptorSet set = VK_NULL_HANDLE;
+	VkDescriptorSetAllocateInfo ai = {};
+	ai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	ai.pNext = nullptr;
+	ai.descriptorPool = g_vkSurfNatDescPool;
+	ai.descriptorSetCount = 1;
+	ai.pSetLayouts = &lo;
+
+	if (vkAllocateDescriptorSets(vkDevice, &ai, &set) != VK_SUCCESS) {
+		VkLogErr("vkAllocateDescriptorSets() Failed in VkSurfNative::GetDescriptorSet()");
+		return VK_NULL_HANDLE;
+	}
+
+	if (lo == g_DescLo.Diffuse)
+	{
+		if (imageView)	slmBindImageToSet(vkDevice, set, 0, this);
+		else			slmBindImageToSet(vkDevice, set, 0, g_pDiff_Dummy);
+	}
+	else
+	if (lo == g_DescLo.Simplified)
+	{
+		if (imageView)	slmBindImageToSet(vkDevice, set, 0, this);
+		else			slmBindImageToSet(vkDevice, set, 0, g_pDiff_Dummy);
+		if (pNorm)		slmBindImageToSet(vkDevice, set, 1, pNorm);
+		else			slmBindImageToSet(vkDevice, set, 1, g_pNorm_Dummy);
+		if (pEmis)		slmBindImageToSet(vkDevice, set, 2, pEmis);
+		else			slmBindImageToSet(vkDevice, set, 2, g_pEmis_Dummy);
+						slmBindUniformToSet(vkDevice, set, 3, uboMaps->GetBuffer());
+	} else
+	if (lo == g_DescLo.Metalness)
+	{
+		if (imageView)	slmBindImageToSet(vkDevice, set, 0, this);
+		else			slmBindImageToSet(vkDevice, set, 0, g_pDiff_Dummy);
+		if (pRoug)		slmBindImageToSet(vkDevice, set, 1, pRoug);
+		else			slmBindImageToSet(vkDevice, set, 1, g_pRoug_Dummy);
+		if (pMetl)		slmBindImageToSet(vkDevice, set, 2, pMetl);
+		else			slmBindImageToSet(vkDevice, set, 2, g_pMetl_Dummy);
+		if (pNorm)		slmBindImageToSet(vkDevice, set, 3, pNorm);
+		else			slmBindImageToSet(vkDevice, set, 3, g_pNorm_Dummy);
+		if (pEmis)		slmBindImageToSet(vkDevice, set, 4, pEmis);
+		else			slmBindImageToSet(vkDevice, set, 4, g_pEmis_Dummy);
+						slmBindUniformToSet(vkDevice, set, 5, uboMaps->GetBuffer());
+	} 
+	else assert(false);	// Unknown, not yet implemented
+
+	// Record sets for faster access, later..
+	Sets[lo] = set;
+	return set;
 }
 
 

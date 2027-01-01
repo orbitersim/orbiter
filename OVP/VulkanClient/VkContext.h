@@ -72,4 +72,7 @@ private:
 	bool validationEnabled = false;
 };
 
+extern VmaAllocator g_vmaAlloc;
+extern VkDevice g_vkDevice;
+
 #endif // !__VKCLIENT_VKCONTEXT_H

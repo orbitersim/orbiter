@@ -27,6 +27,9 @@ class VkSurfNative;
 class VkScene;
 class VkMeshMgr;
 
+extern uint32_t g_currentFrame;
+
+
 namespace oapi {
 
 /**
@@ -99,7 +102,11 @@ public:
 	ParticleStream *clbkCreateExhaustStream(PARTICLESTREAMSPEC *pss, OBJHANDLE hVessel, const double *lvl, const VECTOR3 &ref, const VECTOR3 &dir) override;
 	ParticleStream *clbkCreateReentryStream(PARTICLESTREAMSPEC *pss, OBJHANDLE hVessel) override;
 
-	bool IsValidSurface(const VkSurfNative *surf) const { return surfaceCatalog.count(const_cast<VkSurfNative *>(surf)) != 0; }
+	bool IsValidSurface(const VkSurfNative *surf) const {
+		if (surfaceCatalog.count(const_cast<VkSurfNative *>(surf)) != 0) return true;
+		assert(false); return false;
+	}
+
 	bool IsValidFont(const Font *font) const { return fontCatalog.count(const_cast<Font *>(font)) != 0; }
 
 	// Device mesh lifecycle & property callbacks (Unit 2.3)

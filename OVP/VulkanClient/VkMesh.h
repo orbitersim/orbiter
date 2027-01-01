@@ -11,6 +11,7 @@
 #include "GraphicsAPI.h"
 #include "VkAABBUtil.h"
 #include "VkMath.h"
+#include "VkAbstract.h"
 #include "VkSpherePatch.h"
 #include "VkSwapchain.h"
 #include "VkVertex.h"
@@ -39,6 +40,16 @@ constexpr uint32_t VK_MATEX_ROUGHNESS = 0x080;
 constexpr uint32_t VK_MATEX_EMISSION2 = 0x100;
 constexpr uint32_t VK_MATEX_METALNESS = 0x200;
 constexpr uint32_t VK_MATEX_SPECIALFX = 0x400;
+
+struct DX7MATERIAL {
+	oapi::FVECTOR4 Diffuse;
+	oapi::FVECTOR4 Specular;
+	oapi::FVECTOR3 Ambient;		//includes baddin to 16bytes
+	oapi::FVECTOR3 Emissive;	//includes baddin to 16bytes
+};
+static_assert(sizeof(DX7MATERIAL) == 64, "DX7MATERIAL must match std140 layout");
+
+
 
 /**
  * \brief Extended material properties matching Orbiter MATERIAL + MatProp extensions.
@@ -96,6 +107,8 @@ public:
 		WORD MFDScreenId = 0;
 	};
 
+	slmBuffer *materialUBO = nullptr;
+
 	VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, bool asTemplate = false);
 	VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl);
 	VkMesh(oapi::VulkanClient *gclient, DWORD nGroups, const MESHGROUPEX **hGroup, const SURFHANDLE *hSurf);
@@ -140,6 +153,9 @@ public:
 	int GetGroup(DWORD grpidx, GROUPREQUESTSPEC *grs) const;
 
 	void UpdateBoundingBox(const oapi::FMATRIX4 *m = nullptr);
+
+	VkBuffer GetMaterialUBO() const { return materialUBO ? materialUBO->GetBuffer() : VK_NULL_HANDLE;	}
+	VkDescriptorSet GetSet() const { return materialUBO ? materialUBO->GetSet() : VK_NULL_HANDLE; }
 
 	/**
 	 * \brief Reset all per-mesh and per-group animation transforms to identity.
@@ -202,6 +218,9 @@ public:
 	 */
 	bool BindAndDrawGroup(VkCommandBuffer cmd, DWORD grpIdx, uint32_t frameIdx) const;
 
+	// Called before rendering to ensure up-to-date material UBO
+	void UpdateMaterialsUBO();
+
 	static void UpdateTangentSpace(
 		VkNMVERTEX *pVrt,
 		const uint16_t *pIdx,
@@ -236,6 +255,7 @@ private:
 	DWORD meshFlags = 0;
 	bool modulateMatAlpha = false;
 	bool bGlobalTF = false;
+	bool bMaterialModified = true;
 	bool isTemplate = false;
 	bool ok = false;
 	std::string name;

@@ -15,13 +15,17 @@ typedef long NTSTATUS;
 
 #include "Orbitersdk.h"
 #include "GraphicsAPI.h"
+#include "VkSpherePatch.h"
 #include "VkAPI.h"
+#include "VkAbstract.h"
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <map>
 
 class VkContext;
 class VkSwapchain;
+class VkSurfNative;
 
 namespace oapi {
 class VulkanClient;
@@ -39,6 +43,25 @@ enum VkTexMapSlot : uint32_t {
 	MAP_HEAT          = 8,
 	MAP_MAX_COUNT     = 9
 };
+
+struct ubMaps // Uniform Buffer
+{
+	VkBool32 bNorm;
+	VkBool32 bEmis;
+	VkBool32 bRoug;
+	VkBool32 bMetl;
+	VkBool32 bSpec;
+	VkBool32 bTrlu;
+	VkBool32 bTrtm;
+	VkBool32 bHeat;
+	VkBool32 bRefl;		// Old PBR shader only
+};
+
+extern VkSurfNative* g_pRoug_Dummy;
+extern VkSurfNative* g_pMetl_Dummy;
+extern VkSurfNative* g_pNorm_Dummy;
+extern VkSurfNative* g_pEmis_Dummy;
+extern VkSurfNative* g_pDiff_Dummy;
 
 constexpr DWORD OAPISURFACE_MAPS       = 0x80000000;
 constexpr DWORD OAPISURFACE_BACKBUFFER = 0x40000000;
@@ -111,7 +134,7 @@ public:
 		const char *sourcePath = nullptr);
 
 	static VkSurfNative *CreateFilled(
-		VkSwapchain *swap,
+		VkSwapchain &swap,
 		uint32_t width,
 		uint32_t height,
 		uint32_t abgr,
@@ -131,6 +154,7 @@ public:
 	VkImage GetTempBlitImage() const { return tempBlitImage; }
 	VkImageView GetTempBlitView() const { return tempBlitView; }
 	VkImageView GetRenderTargetView();
+	const VkDescriptorSet GetSet(const VkDescriptorSetLayout lo);
 	void RegenerateMipmaps();
 	void RegenerateMipmaps(VkCommandBuffer cmd);
 	void MarkMipsDirty() { if (mipLevels > 1 && !IsCompressed()) mipsDirty = true; }
@@ -267,9 +291,12 @@ private:
 
 	VkDescriptorSet imguiDescSet = VK_NULL_HANDLE;
 	VkSurfNative *pMap[MAP_MAX_COUNT]{};
+	ubMaps bMaps = {};
+	slmBuffer* uboMaps = nullptr;
 
 	// CPU copy of compressed mip0 blocks (kept only for compressed surfaces to support CPU readback/Decompress)
 	std::vector<uint8_t> compressedMip0;
+	std::map<VkDescriptorSetLayout, VkDescriptorSet> Sets;
 };
 
 #endif // !__VKCLIENT_VKSURFACE_H

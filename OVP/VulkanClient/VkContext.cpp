@@ -9,6 +9,10 @@
 #include "VkLog.h"
 #include <vector>
 
+VmaAllocator g_vmaAlloc = nullptr;
+VkDevice g_vkDevice = nullptr;
+
+
 namespace {
 
 constexpr const char *kValidationLayer = "VK_LAYER_KHRONOS_validation";
@@ -77,10 +81,12 @@ void VkContext::Destroy()
 	if (allocator != VK_NULL_HANDLE) {
 		vmaDestroyAllocator(allocator);
 		allocator = VK_NULL_HANDLE;
+		g_vmaAlloc = VK_NULL_HANDLE;
 	}
 	if (device.device != VK_NULL_HANDLE) {
 		vkb::destroy_device(device);
 		device = vkb::Device{};
+		g_vkDevice = VK_NULL_HANDLE;
 	}
 	graphicsQueue = presentQueue = VK_NULL_HANDLE;
 	graphicsFamily = presentFamily = 0;
@@ -252,6 +258,9 @@ bool VkContext::CreateDevice()
 	device = devRet.value();
 	volkLoadDevice(device.device);
 
+	//Make the device global, needed everywhere
+	g_vkDevice = device.device;
+
 	auto gq  = device.get_queue(vkb::QueueType::graphics);
 	auto gqi = device.get_queue_index(vkb::QueueType::graphics);
 	auto pq  = device.get_queue(vkb::QueueType::present);
@@ -289,5 +298,8 @@ bool VkContext::CreateAllocator()
 		allocator = VK_NULL_HANDLE;
 		return false;
 	}
+
+	//Make the allocator global, needed everywhere
+	g_vmaAlloc = allocator;
 	return true;
 }

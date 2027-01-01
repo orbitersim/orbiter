@@ -265,6 +265,7 @@ bool VkMesh::LoadFromHandle(MESHHANDLE hMesh)
 
 	RecomputeMeshBBox();
 	UpdateFlags();
+	UpdateMaterialsUBO();
 	ok = true;
 	return true;
 }
@@ -297,6 +298,7 @@ VkMesh::VkMesh(oapi::VulkanClient *gclient, MESHHANDLE hMesh, const VkMesh &tpl)
 
 	ResetTransformations();
 	UpdateFlags();
+	UpdateMaterialsUBO();
 	ok = tpl.ok;
 }
 
@@ -345,6 +347,7 @@ void VkMesh::BuildGroupFromSpec(DWORD idx, const MESHGROUPEX *mg)
 			d.tz = 0.0f;
 			d.tu = s.tu;
 			d.tv = s.tv;
+			d.h  = 1.0;
 			const oapi::FVECTOR3 pos(s.x, s.y, s.z);
 			VkAddPointAABB(&geom->bbox, &pos);
 		}
@@ -537,6 +540,8 @@ int VkMesh::SetMaterial(const VkMatExt *mat, DWORD matidx, bool updateStatus)
 		materials[matidx].Specular.y = 0.0f;
 		materials[matidx].Specular.z = 0.0f;
 	}
+
+	bMaterialModified = true;
 	return 0;
 }
 
@@ -554,6 +559,8 @@ int VkMesh::SetMaterialEx(DWORD matidx, MatProp prop, const oapi::FVECTOR4 *in)
 {
 	if (matidx >= materials.size())
 		return 4;
+
+	bMaterialModified = true;
 
 	VkMatExt &m = materials[matidx];
 	if (in) {
@@ -1199,6 +1206,40 @@ bool VkMesh::BindAndDrawGroup(VkCommandBuffer cmd, DWORD grpIdx, uint32_t frameI
 	return true;
 }
 
+void VkMesh::UpdateMaterialsUBO()
+{
+	assert(materials.size() <= 64);
+
+	uint32_t bytecount = sizeof(DX7MATERIAL) * std::max(1u, materials.size());
+
+	if (!materialUBO) {
+		//Allocate UBO if doesn't exist already
+		materialUBO = new slmBuffer(VkSwapchain::kMaxFramesInFlight, bytecount, true, "materialUBO");
+		bMaterialModified = true;
+	}
+
+	if (bMaterialModified) {
+		bMaterialModified = false;
+
+		// If no materials exists, create a default material. Shader slot must be filled with valid data
+		if (materials.size() == 0) {
+			DX7MATERIAL dx = {
+				oapi::FVECTOR4(1.0f, 1.0f, 1.0f, 1.0f),	oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 10.0f),
+				oapi::FVECTOR3(1.0f, 1.0f, 1.0f), oapi::FVECTOR3(0.0f, 0.0f, 0.0f)};
+			materialUBO->Update(&dx, sizeof(dx));
+			return;
+		}
+
+		//TODO: Store DX7 and PBR materials in a different storage ?
+		std::vector<DX7MATERIAL> dx(materials.size());
+		for (uint32_t i = 0; i < materials.size(); i++)
+			dx[i] = { materials[i].Diffuse, materials[i].Specular,
+			          materials[i].Ambient, materials[i].Emissive };
+		materialUBO->Update(dx.data(), bytecount);
+	}
+}
+
+
 void VkMesh::UpdateTangentSpace(
 	VkNMVERTEX *pVrt,
 	const uint16_t *pIdx,
@@ -1211,6 +1252,7 @@ void VkMesh::UpdateTangentSpace(
 
 	if (bTextured && pIdx && nFace > 0) {
 		std::vector<oapi::FVECTOR3> ta(nVtx, oapi::FVECTOR3(0.0f, 0.0f, 0.0f));
+		std::vector<float> handiness(nVtx, 1.0f);
 
 		for (uint32_t f = 0; f < nFace; ++f) {
 			const uint16_t i0 = pIdx[f * 3 + 0];
@@ -1245,6 +1287,9 @@ void VkMesh::UpdateTangentSpace(
 			ta[i0].x += tx; ta[i0].y += ty; ta[i0].z += tz;
 			ta[i1].x += tx; ta[i1].y += ty; ta[i1].z += tz;
 			ta[i2].x += tx; ta[i2].y += ty; ta[i2].z += tz;
+
+			// Triangle winding handiness
+			handiness[i0] = handiness[i1] = handiness[i2] = (det < 0.0f ? 1.0f : -1.0f);
 		}
 
 		for (uint32_t i = 0; i < nVtx; ++i) {
@@ -1256,6 +1301,7 @@ void VkMesh::UpdateTangentSpace(
 			pVrt[i].tx = t.x;
 			pVrt[i].ty = t.y;
 			pVrt[i].tz = t.z;
+			pVrt[i].h = handiness[i];
 		}
 	} else {
 		for (uint32_t i = 0; i < nVtx; ++i) {
@@ -1263,6 +1309,7 @@ void VkMesh::UpdateTangentSpace(
 			pVrt[i].tx = t.x;
 			pVrt[i].ty = t.y;
 			pVrt[i].tz = t.z;
+			pVrt[i].h = 1.0f;
 		}
 	}
 }
