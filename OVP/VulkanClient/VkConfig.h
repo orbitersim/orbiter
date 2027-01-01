@@ -48,6 +48,11 @@ public:
 	double VCNearPlane;        ///< Virtual cockpit near clip distance [m]
 	int SketchpadFont;         ///< Sketchpad font quality preset (0..3)
 	int ShaderCacheUse;        ///< Persist VkPipelineCache under Cache/VulkanClient (0/1)
+	int PreLBaseVis;           ///< Pre-load base visuals when planet loads (0/1)
+	int RwyLightAnimate;       ///< Animate runway approach strobe beacons (0/1)
+	double RwyLightAngle;      ///< Omni runway light cone angle [deg]
+	double RwyBrightness;      ///< Runway light brightness multiplier
+	int bShowBaseColliders;    ///< Render base structure collision wireframe meshes (0/1)
 };
 
 extern VkConfig *g_vkConfig;

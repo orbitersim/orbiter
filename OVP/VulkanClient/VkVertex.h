@@ -53,4 +53,18 @@ struct VkSMVERTEX {
 	float nx, ny, nz;
 };
 
+// Runway / taxiway directional beacon vertex (52 bytes)
+struct VkBAVertex {
+	float x, y, z;     ///< Local beacon position [m]
+	float dx, dy, dz;  ///< Emission direction in local coordinates
+	float size;        ///< Reference pixel/world size scale
+	float angle;       ///< cos(halfConeDeg * RAD * 0.5)
+	float on;          ///< Strobe phase start [0..1], < 0 for continuous
+	float off;         ///< Strobe phase end [0..1]
+	float bright;      ///< Brightness multiplier
+	float falloff;     ///< Cone angular falloff exponent
+	uint32_t col;      ///< Packed ARGB color (0xAARRGGBB -> BGRA8 UNORM)
+};
+static_assert(sizeof(VkBAVertex) == 52, "VkBAVertex must be 52 bytes");
+
 #endif // !__VKCLIENT_VKVERTEX_H

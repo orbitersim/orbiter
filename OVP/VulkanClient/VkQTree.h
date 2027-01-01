@@ -19,6 +19,13 @@ public:
 
 	QuadTreeNode<T> *Parent() const { return parent; }
 	QuadTreeNode<T> *Child(int idx) const { return (idx >= 0 && idx < 4) ? child[idx] : nullptr; }
+	QuadTreeNode<T> *Ancestor(int dlvl) const
+	{
+		QuadTreeNode<T> *ancestor = const_cast<QuadTreeNode<T> *>(this);
+		for (int i = 0; i < dlvl && ancestor; ++i)
+			ancestor = ancestor->parent;
+		return ancestor;
+	}
 
 	QuadTreeNode<T> *AddChild(int idx, T *childentry);
 	bool DelChild(int idx);

@@ -11,6 +11,8 @@ layout(set = 0, binding = 0) uniform PlanetDrawUBO {
 	vec4 horizonColor; // rgb = horizon/sunset tint, w = trGamma
 	vec4 flags0;       // x = passMode (0=surf, 1=cloudAbove, 2=cloudBelow), y = hasTex, z = hasMask, w = bSpherical
 	vec4 flags1;       // x = hasAtmo, y = nightLightScale, z = cloudAlpha, w = trExpo
+	vec4 vMSc[3];      // xy = micro uv offset, zw = micro uv scale
+	vec4 flags2;       // x = microMode (0=none, 1=surface, 2=cloud), y = bNormals, z = blendMode, w = cloudMicroMix
 } ubo;
 
 layout(location = 0) in vec3 inPos;

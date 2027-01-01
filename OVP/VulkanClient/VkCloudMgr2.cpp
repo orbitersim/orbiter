@@ -37,6 +37,7 @@ VkCloudTile::VkCloudTile(VkTileManager2Base *_mgr, int _lvl, int _ilat, int _iln
 	: VkTile(_mgr, _lvl, _ilat, _ilng)
 	, cloudMgr(static_cast<VkCloudManager2 *>(_mgr))
 {
+	imicrolvl = 6;
 	if (cloudMgr) {
 		cloudalt = cloudMgr->CloudAlt();
 	}
@@ -157,8 +158,34 @@ void VkCloudTile::Render(VkCommandBuffer cmd)
 	ubo.flags0.z = 0.0f;
 	ubo.flags0.w = 0.0f;
 
+	const VkImageView microTexView = VkVPlanet::CloudMicroView();
+	const VkImageView microNormView = VkVPlanet::CloudMicroNormView();
+	const bool allowCloudMicro =
+		g_vkConfig &&
+		g_vkConfig->CloudMicro != 0 &&
+		microTexView != VK_NULL_HANDLE;
+	float microMix = 0.0f;
+	if (allowCloudMicro) {
+		const double dRel = vp->CamDist() / std::max(1.0, vp->GetSize());
+		microMix = float(std::clamp((4.0 - dRel) * 0.5, 0.0, 1.0));
+	}
+
+	const bool useCloudMicro = (microMix > 0.001f);
+	const bool bCloudNormals = useCloudMicro && g_vkConfig && (g_vkConfig->bCloudNormals != 0) && (microNormView != VK_NULL_HANDLE);
+	const VkImageView microViews[3] = {
+		microTexView,
+		bCloudNormals ? microNormView : VK_NULL_HANDLE,
+		VK_NULL_HANDLE
+	};
+	if (useCloudMicro) {
+		ubo.vMSc[0] = SubRangeToVec4(&microrange);
+		ubo.flags2 = oapi::FVECTOR4(2.0f, bCloudNormals ? 1.0f : 0.0f, 0.0f, microMix);
+	} else {
+		ubo.flags2 = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 0.0f);
+	}
+
 	const uint32_t frameIdx = gc->GetSwapchain() ? gc->GetSwapchain()->CurrentFrameIndex() : 0u;
-	renderer->DrawTile(cmd, frameIdx, pass, ubo, tex->GetImageView(), VK_NULL_HANDLE, *mesh);
+	renderer->DrawTile(cmd, frameIdx, pass, ubo, tex->GetImageView(), VK_NULL_HANDLE, *mesh, useCloudMicro ? microViews : nullptr);
 }
 
 // ==============================================================

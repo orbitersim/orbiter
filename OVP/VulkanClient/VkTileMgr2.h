@@ -396,8 +396,8 @@ public:
 	void Prepare(VkCommandBuffer cmd, MATRIX4 &dwmat, bool use_zbuf, const VkPlanetRenderPrm &rprm) override;
 	void Render(VkCommandBuffer cmd, MATRIX4 &dwmat, bool use_zbuf, const VkPlanetRenderPrm &rprm) override;
 	void RenderLabels(VkPad *skp, oapi::Font **labelfont, int *fontidx);
-	void CreateLabels();
-	void DeleteLabels();
+	virtual void CreateLabels();
+	virtual void DeleteLabels();
 	void SetSubtreeLabels(QuadTreeNode<TileType> *node, bool activate);
 	int Coverage(double latmin, double latmax, double lngmin, double lngmax, int maxlvl_lim, const TileType **tbuf, int nt) const;
 

@@ -67,11 +67,18 @@ set(VKCLIENT_SOURCES
   VkPlanetRenderer.cpp
   VkSpherePatch.cpp
   VkZTreeMgr.cpp
+  VkTexArchive.cpp
+  VkRingMgr.cpp
+  VkTileMgr.cpp
+  VkTileLabel.cpp
   VkTileMgr2.cpp
   VkSurfMgr2.cpp
   VkCloudMgr2.cpp
+  VkBeaconArray.cpp
   VkCSphereMgr.cpp
   VkCelSphere.cpp
+  VkRunwayLights.cpp
+  VkVBase.cpp
   VideoTab.cpp
   VulkanClient.cpp
   VkAbstract.cpp
@@ -107,12 +114,19 @@ set(VKCLIENT_HEADERS
   VkSpherePatch.h
   VkQTree.h
   VkZTreeMgr.h
+  VkTexArchive.h
+  VkRingMgr.h
+  VkTileMgr.h
+  VkTileLabel.h
   VkTileMgr2.h
   VkTileMgr2_imp.hpp
   VkSurfMgr2.h
   VkCloudMgr2.h
+  VkBeaconArray.h
   VkCSphereMgr.h
   VkCelSphere.h
+  VkRunwayLights.h
+  VkVBase.h
   VideoTab.h
   VulkanClient.h
   VkAbstract.h
@@ -151,6 +165,14 @@ set(VKCLIENT_SHADERS
   Shaders/Billboard.frag
   Shaders/BillboardVertSpv.h
   Shaders/BillboardFragSpv.h
+  Shaders/BeaconArray.vert
+  Shaders/BeaconArray.frag
+  Shaders/BeaconArrayVertSpv.h
+  Shaders/BeaconArrayFragSpv.h
+  Shaders/BaseTile.vert
+  Shaders/BaseTile.frag
+  Shaders/BaseTileVertSpv.h
+  Shaders/BaseTileFragSpv.h
   Shaders/MeshBasic.vert
   Shaders/MeshBasic.frag
   Shaders/MeshBasicVertSpv.h
@@ -159,6 +181,10 @@ set(VKCLIENT_SHADERS
   Shaders/NewPlanetBasic.frag
   Shaders/NewPlanetBasicVertSpv.h
   Shaders/NewPlanetBasicFragSpv.h
+  Shaders/PlanetRing.vert
+  Shaders/PlanetRing.frag
+  Shaders/PlanetRingVertSpv.h
+  Shaders/PlanetRingFragSpv.h
 )
 
 set(VKCLIENT_API_HEADERS

@@ -12,6 +12,8 @@
 #include "VulkanClient.h"
 #include "Shaders/NewPlanetBasicVertSpv.h"
 #include "Shaders/NewPlanetBasicFragSpv.h"
+#include "Shaders/PlanetRingVertSpv.h"
+#include "Shaders/PlanetRingFragSpv.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
@@ -74,6 +76,7 @@ void VkPlanetRenderer::Destroy()
 		texSetLayout = VK_NULL_HANDLE;
 		uboDescPool = VK_NULL_HANDLE;
 		samplerClamp = VK_NULL_HANDLE;
+		samplerWrap = VK_NULL_HANDLE;
 		client = nullptr;
 		ctx = nullptr;
 		swapchain = nullptr;
@@ -112,6 +115,10 @@ void VkPlanetRenderer::Destroy()
 	if (uboSetLayout != VK_NULL_HANDLE) {
 		vkDestroyDescriptorSetLayout(dev, uboSetLayout, nullptr);
 		uboSetLayout = VK_NULL_HANDLE;
+	}
+	if (samplerWrap != VK_NULL_HANDLE) {
+		vkDestroySampler(dev, samplerWrap, nullptr);
+		samplerWrap = VK_NULL_HANDLE;
 	}
 	if (samplerClamp != VK_NULL_HANDLE) {
 		vkDestroySampler(dev, samplerClamp, nullptr);
@@ -165,7 +172,27 @@ bool VkPlanetRenderer::CreateSamplersAndLayouts()
 	sci.borderColor      = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
 
 	if (vkCreateSampler(dev, &sci, nullptr, &samplerClamp) != VK_SUCCESS) {
-		VkLogErr("VkPlanetRenderer: vkCreateSampler failed");
+		VkLogErr("VkPlanetRenderer: vkCreateSampler(clamp) failed");
+		return false;
+	}
+
+	VkSamplerCreateInfo wsci = sci;
+	wsci.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	wsci.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	wsci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	const int microFilter = g_vkConfig ? g_vkConfig->MicroFilter : 2;
+	if (microFilter <= 0) {
+		wsci.magFilter        = VK_FILTER_NEAREST;
+		wsci.minFilter        = VK_FILTER_NEAREST;
+		wsci.mipmapMode       = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+		wsci.anisotropyEnable = VK_FALSE;
+		wsci.maxAnisotropy    = 1.0f;
+	} else if (microFilter == 1) {
+		wsci.anisotropyEnable = VK_FALSE;
+		wsci.maxAnisotropy    = 1.0f;
+	}
+	if (vkCreateSampler(dev, &wsci, nullptr, &samplerWrap) != VK_SUCCESS) {
+		VkLogErr("VkPlanetRenderer: vkCreateSampler(wrap) failed");
 		return false;
 	}
 
@@ -184,19 +211,17 @@ bool VkPlanetRenderer::CreateSamplersAndLayouts()
 		return false;
 	}
 
-	VkDescriptorSetLayoutBinding texBindings[2]{};
-	texBindings[0].binding         = 0;
-	texBindings[0].descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	texBindings[0].descriptorCount = 1;
-	texBindings[0].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-	texBindings[1].binding         = 1;
-	texBindings[1].descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	texBindings[1].descriptorCount = 1;
-	texBindings[1].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+	VkDescriptorSetLayoutBinding texBindings[5]{};
+	for (int b = 0; b < 5; ++b) {
+		texBindings[b].binding         = uint32_t(b);
+		texBindings[b].descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		texBindings[b].descriptorCount = 1;
+		texBindings[b].stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
+	}
 
 	VkDescriptorSetLayoutCreateInfo texLci{};
 	texLci.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	texLci.bindingCount = 2;
+	texLci.bindingCount = 5;
 	texLci.pBindings    = texBindings;
 	if (vkCreateDescriptorSetLayout(dev, &texLci, nullptr, &texSetLayout) != VK_SUCCESS) {
 		VkLogErr("VkPlanetRenderer: vkCreateDescriptorSetLayout(tex) failed");
@@ -252,14 +277,20 @@ bool VkPlanetRenderer::EnsurePipelines()
 	const VkDevice dev = ctx->Device();
 	VkShaderModule vs = CreatePlanetShaderModule(dev, g_NewPlanetBasicVertSpv, sizeof(g_NewPlanetBasicVertSpv));
 	VkShaderModule fs = CreatePlanetShaderModule(dev, g_NewPlanetBasicFragSpv, sizeof(g_NewPlanetBasicFragSpv));
-	if (vs == VK_NULL_HANDLE || fs == VK_NULL_HANDLE) {
+	VkShaderModule rvs = CreatePlanetShaderModule(dev, g_PlanetRingVertSpv, sizeof(g_PlanetRingVertSpv));
+	VkShaderModule rfs = CreatePlanetShaderModule(dev, g_PlanetRingFragSpv, sizeof(g_PlanetRingFragSpv));
+	if (vs == VK_NULL_HANDLE || fs == VK_NULL_HANDLE || rvs == VK_NULL_HANDLE || rfs == VK_NULL_HANDLE) {
 		if (vs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, vs, nullptr);
 		if (fs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, fs, nullptr);
+		if (rvs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, rvs, nullptr);
+		if (rfs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, rfs, nullptr);
 		VkLogErr("VkPlanetRenderer: failed to create shader modules");
 		return false;
 	}
 
 	auto buildPipe = [&](
+		VkShaderModule useVs,
+		VkShaderModule useFs,
 		bool depthTest,
 		bool depthWrite,
 		bool cullBack,
@@ -269,11 +300,11 @@ bool VkPlanetRenderer::EnsurePipelines()
 		VkPipelineShaderStageCreateInfo stages[2]{};
 		stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
 		stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
-		stages[0].module = vs;
+		stages[0].module = useVs;
 		stages[0].pName  = "main";
 		stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
 		stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
-		stages[1].module = fs;
+		stages[1].module = useFs;
 		stages[1].pName  = "main";
 
 		VkVertexInputBindingDescription binding{};
@@ -370,14 +401,18 @@ bool VkPlanetRenderer::EnsurePipelines()
 	};
 
 	const bool ok =
-		buildPipe(true,  true,  true,  false, pipeSurfaceZ) &&
-		buildPipe(false, false, true,  false, pipeSurfaceNoZ) &&
-		buildPipe(true,  false, true,  true,  pipeCloudsAboveZ) &&
-		buildPipe(false, false, true,  true,  pipeCloudsAboveNoZ) &&
-		buildPipe(false, false, false, true,  pipeCloudsBelow);
+		buildPipe(vs,  fs,  true,  true,  true,  false, pipeSurfaceZ) &&
+		buildPipe(vs,  fs,  false, false, true,  false, pipeSurfaceNoZ) &&
+		buildPipe(vs,  fs,  true,  false, true,  true,  pipeCloudsAboveZ) &&
+		buildPipe(vs,  fs,  false, false, true,  true,  pipeCloudsAboveNoZ) &&
+		buildPipe(vs,  fs,  false, false, false, true,  pipeCloudsBelow) &&
+		buildPipe(rvs, rfs, false, false, false, true,  pipeRingNoZ) &&
+		buildPipe(rvs, rfs, true,  false, false, true,  pipeRingZ);
 
 	vkDestroyShaderModule(dev, vs, nullptr);
 	vkDestroyShaderModule(dev, fs, nullptr);
+	vkDestroyShaderModule(dev, rvs, nullptr);
+	vkDestroyShaderModule(dev, rfs, nullptr);
 
 	if (!ok) {
 		DestroyPipelines();
@@ -408,6 +443,8 @@ void VkPlanetRenderer::DestroyPipelines()
 	killPipe(pipeCloudsAboveZ);
 	killPipe(pipeCloudsAboveNoZ);
 	killPipe(pipeCloudsBelow);
+	killPipe(pipeRingNoZ);
+	killPipe(pipeRingZ);
 	cachedColorFmt   = VK_FORMAT_UNDEFINED;
 	cachedDepthFmt   = VK_FORMAT_UNDEFINED;
 	cachedStencilFmt = VK_FORMAT_UNDEFINED;
@@ -491,7 +528,7 @@ VkDescriptorPool VkPlanetRenderer::CreateTexDescriptorPool(uint32_t maxSets) con
 {
 	VkDescriptorPoolSize ps{};
 	ps.type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	ps.descriptorCount = maxSets * 2;
+	ps.descriptorCount = maxSets * 5;
 
 	VkDescriptorPoolCreateInfo pci{};
 	pci.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -505,19 +542,32 @@ VkDescriptorPool VkPlanetRenderer::CreateTexDescriptorPool(uint32_t maxSets) con
 	return pool;
 }
 
-VkDescriptorSet VkPlanetRenderer::GetOrCreateTexDescriptorSet(uint32_t frameIdx, VkImageView diffView, VkImageView maskView)
+VkDescriptorSet VkPlanetRenderer::GetOrCreateTexDescriptorSet(
+	uint32_t frameIdx,
+	VkImageView diffView,
+	VkImageView maskView,
+	const VkImageView *microViews)
 {
 	VkImageView fallback = VK_NULL_HANDLE;
 	if (client && client->GetPadPipeline())
 		fallback = client->GetPadPipeline()->BlackView();
 
-	VkImageView resolvedDiff = (diffView != VK_NULL_HANDLE) ? diffView : fallback;
-	VkImageView resolvedMask = (maskView != VK_NULL_HANDLE) ? maskView : fallback;
-	if (resolvedDiff == VK_NULL_HANDLE || resolvedMask == VK_NULL_HANDLE)
-		return VK_NULL_HANDLE;
+	VkImageView views[5]{
+		(diffView != VK_NULL_HANDLE) ? diffView : fallback,
+		(maskView != VK_NULL_HANDLE) ? maskView : fallback,
+		(microViews && microViews[0] != VK_NULL_HANDLE) ? microViews[0] : fallback,
+		(microViews && microViews[1] != VK_NULL_HANDLE) ? microViews[1] : fallback,
+		(microViews && microViews[2] != VK_NULL_HANDLE) ? microViews[2] : fallback
+	};
+	for (int i = 0; i < 5; ++i) {
+		if (views[i] == VK_NULL_HANDLE)
+			return VK_NULL_HANDLE;
+	}
 
 	FrameResources &fr = frames[frameIdx];
-	const TexPairKey key{ uint64_t(resolvedDiff), uint64_t(resolvedMask) };
+	TexKey key{};
+	for (int i = 0; i < 5; ++i)
+		key.handles[i] = uint64_t(views[i]);
 	const auto it = fr.texCache.find(key);
 	if (it != fr.texCache.end())
 		return it->second;
@@ -550,16 +600,12 @@ VkDescriptorSet VkPlanetRenderer::GetOrCreateTexDescriptorSet(uint32_t frameIdx,
 		return VK_NULL_HANDLE;
 	}
 
-	VkDescriptorImageInfo ii[2]{};
-	ii[0].sampler     = samplerClamp;
-	ii[0].imageView   = resolvedDiff;
-	ii[0].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	ii[1].sampler     = samplerClamp;
-	ii[1].imageView   = resolvedMask;
-	ii[1].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-	VkWriteDescriptorSet wds[2]{};
-	for (int b = 0; b < 2; ++b) {
+	VkDescriptorImageInfo ii[5]{};
+	VkWriteDescriptorSet wds[5]{};
+	for (int b = 0; b < 5; ++b) {
+		ii[b].sampler          = (b < 2) ? samplerClamp : samplerWrap;
+		ii[b].imageView        = views[b];
+		ii[b].imageLayout      = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		wds[b].sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		wds[b].dstSet          = ds;
 		wds[b].dstBinding      = uint32_t(b);
@@ -567,7 +613,7 @@ VkDescriptorSet VkPlanetRenderer::GetOrCreateTexDescriptorSet(uint32_t frameIdx,
 		wds[b].descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		wds[b].pImageInfo      = &ii[b];
 	}
-	vkUpdateDescriptorSets(ctx->Device(), 2, wds, 0, nullptr);
+	vkUpdateDescriptorSets(ctx->Device(), 5, wds, 0, nullptr);
 
 	fr.texCache.emplace(key, ds);
 	return ds;
@@ -581,6 +627,8 @@ VkPipeline VkPlanetRenderer::PipelineForPass(VkPlanetPass pass) const
 	case VkPlanetPass::CloudsAboveZ:   return pipeCloudsAboveZ;
 	case VkPlanetPass::CloudsAboveNoZ: return pipeCloudsAboveNoZ;
 	case VkPlanetPass::CloudsBelow:    return pipeCloudsBelow;
+	case VkPlanetPass::RingNoZ:        return pipeRingNoZ;
+	case VkPlanetPass::RingZ:          return pipeRingZ;
 	default:                           return pipeSurfaceZ;
 	}
 }
@@ -592,7 +640,8 @@ bool VkPlanetRenderer::DrawTile(
 	const VkPlanetDrawUBO &ubo,
 	VkImageView diffView,
 	VkImageView maskView,
-	const VkTileMesh &tileMesh)
+	const VkTileMesh &tileMesh,
+	const VkImageView *microViews)
 {
 	const VkPipeline pipe = PipelineForPass(pass);
 	if (cmd == VK_NULL_HANDLE || pipe == VK_NULL_HANDLE ||
@@ -607,7 +656,7 @@ bool VkPlanetRenderer::DrawTile(
 	if (!AllocateUboSlot(frameIdx, ubo, uboSet, dynOffset))
 		return false;
 
-	VkDescriptorSet texSet = GetOrCreateTexDescriptorSet(frameIdx, diffView, maskView);
+	VkDescriptorSet texSet = GetOrCreateTexDescriptorSet(frameIdx, diffView, maskView, microViews);
 	if (texSet == VK_NULL_HANDLE)
 		return false;
 

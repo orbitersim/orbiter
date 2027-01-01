@@ -61,8 +61,6 @@ private:
 		float bndRadius = 1.0f;
 	};
 
-	bool ResolveTexFile(oapi::VulkanClient &client, const char *relPath, std::string &outFullPath) const;
-
 	VkContext *ownerCtx = nullptr;
 	VkDescriptorPool descPool = VK_NULL_HANDLE;
 	std::vector<VBMESH> bands;

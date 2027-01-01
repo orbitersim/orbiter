@@ -29,6 +29,7 @@ enum class VkMeshPass : uint8_t {
 	Translucent = 1, ///< Depth test on, depth write off, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
 	Additive = 2,    ///< Depth test on, depth write off, additive blend (SRC_ALPHA, ONE)
 	HudOverlay = 3,  ///< Depth test off, depth write off, additive blend (SRC_ALPHA, ONE)
+  BaseUnderShadow = 4 ///< Depth test off, depth write off, alpha blend (SRC_ALPHA, ONE_MINUS_SRC_ALPHA)
 	None = 255
 };
 
@@ -146,6 +147,31 @@ public:
 		const VkGpuBuffer &ib,
 		uint32_t idxCount);
 
+	bool DrawBaseTileGroup(
+		VkCommandBuffer cmd,
+		uint32_t frameIdx,
+		const VkMeshDrawUBO &ubo,
+		VkImageView diffView,
+		VkImageView emisView,
+		const VkMesh &mesh,
+		DWORD grpIdx);
+
+	bool DrawBeaconArray(
+		VkCommandBuffer cmd,
+		uint32_t frameIdx,
+		const VkMeshDrawUBO &ubo,
+		VkImageView texView,
+		const VkGpuBuffer &vb,
+		uint32_t vtxCount);
+
+	bool DrawWireframeLines(
+		VkCommandBuffer cmd,
+		const oapi::FMATRIX4 &mWVP,
+		const oapi::FVECTOR4 &color,
+		const VkGpuBuffer &vb,
+		const VkGpuBuffer &ib,
+		uint32_t idxCount);
+
 private:
 	struct TexKey {
 		uint64_t viewHandle = 0;
@@ -165,6 +191,24 @@ private:
 		}
 	};
 
+	struct BaseTileTexKey {
+		uint64_t diffHandle = 0;
+		uint64_t emisHandle = 0;
+		bool operator==(const BaseTileTexKey &o) const
+		{
+			return diffHandle == o.diffHandle && emisHandle == o.emisHandle;
+		}
+	};
+
+	struct BaseTileTexKeyHash {
+		size_t operator()(const BaseTileTexKey &k) const noexcept
+		{
+			const size_t h1 = std::hash<uint64_t>{}(k.diffHandle);
+			const size_t h2 = std::hash<uint64_t>{}(k.emisHandle);
+			return h1 ^ (h2 + 0x9e3779b9u + (h1 << 6) + (h1 >> 2));
+		}
+	};
+
 	struct UboChunk {
 		VkGpuBuffer buf{};
 		VkDescriptorSet uboSet = VK_NULL_HANDLE;
@@ -178,6 +222,7 @@ private:
 		std::vector<VkDescriptorPool> texPools;
 		uint32_t activeTexPool = 0;
 		std::unordered_map<TexKey, VkDescriptorSet, TexKeyHash> texCache;
+		std::unordered_map<BaseTileTexKey, VkDescriptorSet, BaseTileTexKeyHash> baseTileTexCache;
 	};
 
 	bool CreateSamplersAndLayouts();
@@ -190,6 +235,7 @@ private:
 		uint32_t &outDynamicOffset);
 	bool AddUboChunk(uint32_t frameIdx, uint32_t slotCapacity);
 	VkDescriptorSet GetOrCreateTexDescriptorSet(uint32_t frameIdx, VkImageView view, bool wrap);
+	VkDescriptorSet GetOrCreateBaseTileTexDescriptorSet(uint32_t frameIdx, VkImageView diffView, VkImageView emisView);
 	VkDescriptorPool CreateTexDescriptorPool(uint32_t maxSets) const;
 	VkPipeline PipelineForPass(VkMeshPass pass) const;
 
@@ -207,16 +253,23 @@ private:
 
 	VkDescriptorSetLayout uboSetLayout = VK_NULL_HANDLE;
 	VkDescriptorSetLayout texSetLayout = VK_NULL_HANDLE;
+	VkDescriptorSetLayout baseTileTexSetLayout = VK_NULL_HANDLE;
 	VkDescriptorPool uboDescPool = VK_NULL_HANDLE;
 
 	VkPipelineLayout meshPipeLayout = VK_NULL_HANDLE;
+	VkPipelineLayout baseTilePipeLayout = VK_NULL_HANDLE;
 	VkPipelineLayout billboardPipeLayout = VK_NULL_HANDLE;
+	VkPipelineLayout wireframePipeLayout = VK_NULL_HANDLE;
 
 	VkPipeline pipeOpaque = VK_NULL_HANDLE;
 	VkPipeline pipeTranslucent = VK_NULL_HANDLE;
 	VkPipeline pipeAdditive = VK_NULL_HANDLE;
 	VkPipeline pipeHud = VK_NULL_HANDLE;
+	VkPipeline pipeBaseUnderShadow = VK_NULL_HANDLE;
 	VkPipeline pipeBillboard = VK_NULL_HANDLE;
+	VkPipeline pipeBaseTile = VK_NULL_HANDLE;
+	VkPipeline pipeBeaconArray = VK_NULL_HANDLE;
+	VkPipeline pipeWireframe = VK_NULL_HANDLE;
 
 	VkFormat cachedColorFmt = VK_FORMAT_UNDEFINED;
 	VkFormat cachedDepthFmt = VK_FORMAT_UNDEFINED;

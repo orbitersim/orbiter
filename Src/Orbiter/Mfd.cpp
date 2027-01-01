@@ -185,12 +185,22 @@ void Instrument::GlobalExit (oapi::GraphicsClient *gc)
 {
 	int i, j;
 
-	for (i = 0; i < MAXPEN; i++)
-		DeleteObject (hdefpen[i]);
+	for (i = 0; i < MAXPEN; i++) {
+		if (hdefpen[i]) {
+			DeleteObject (hdefpen[i]);
+			hdefpen[i] = NULL;
+		}
+	}
 	for (i = 0; i < MAXDEFCOL; i++) {
 		for (j = 0; j < 2; j++) {
-			if (gc && draw[i][j].solidpen) gc->clbkReleasePen (draw[i][j].solidpen);
-			if (gc && draw[i][j].dashpen)  gc->clbkReleasePen (draw[i][j].dashpen);
+			if (gc && draw[i][j].solidpen) {
+				gc->clbkReleasePen (draw[i][j].solidpen);
+				draw[i][j].solidpen = NULL;
+			}
+			if (gc && draw[i][j].dashpen) {
+				gc->clbkReleasePen (draw[i][j].dashpen);
+				draw[i][j].dashpen = NULL;
+			}
 		}
 	}
 }
@@ -1028,7 +1038,7 @@ bool Instrument::ClbkSelect_CelBody (Select *menu, int item, char *str, void *da
 		}
 		return true;
 	} else { // submenu
-		CelestialBody *cbody = g_psys->GetGravObj (str, true);
+		const CelestialBody *cbody = g_psys->GetGravObj(str, true);
 		if (cbody) {
 			n = cbody->nSecondary();
 			for (i = 0; i < n; i++) {
@@ -1094,8 +1104,9 @@ bool Instrument::ClbkSelect_Tgt (Select *menu, int item, char *str, void *data)
 		} else if (!strcmp (str, "Celestial bodies")) {
 			// pick bodies orbiting the reference body
 			for (i = j = 0; i < g_psys->nGrav(); i++) {
-				CelestialBody *cbody = g_psys->GetGravObj (i);
-				if (cbody->ElRef() == ref) menu->Append (cbody->Name()), j++;
+				const CelestialBody *cbody = g_psys->GetGravObj(i);
+				if (cbody->ElRef() == ref)
+					menu->Append(cbody->Name()), j++;
 			}
 			if (!j && ref) {
 				strcpy (cbuf, "None orbiting "); strcat (cbuf, ref->Name());

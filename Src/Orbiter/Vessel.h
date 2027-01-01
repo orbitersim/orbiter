@@ -995,8 +995,8 @@ public:
 
 	inline const PortSpec *GetDockParams (DWORD did) const { return dock[did]; }
 
-	Vector GetDockGPos (const PortSpec *dock) const
-	{ return (mul (s0->R, dock->ref) + s0->pos); }
+	Vector GetDockGPos(const PortSpec *dock) const
+	{ return (mul(S0()->RotM(), dock->ref) + S0()->Pos()); }
 	// Dock position in global coordinates
 
 	void SetDockIDS (PortSpec *dock, float freq, float range = 2e4);
@@ -1136,7 +1136,7 @@ public:
 	// Keyboard handler for buffered keys
 
 	void Update (bool force = false);
-	void UpdatePassive ();
+	void UpdatePassive(const StateVectors *parent_s);
 	void UpdateAttachments();
 	void UpdateBodyForces ();
 	void UpdateThrustForces ();
@@ -1188,8 +1188,8 @@ public:
 	void MFDchanged (int mfd, int mode) const;
 	// Called after a change of MFD mode. 'mfd': MFD id, 'mode': new MFD mode
 
-	inline void SetLandingTarget (Base *target) { landtgt = target; }
-	inline Base *LandingTarget () const { return landtgt; }
+	inline void SetLandingTarget (const Base *target) { landtgt = target; }
+	inline const Base *LandingTarget () const { return landtgt; }
 	inline DWORD PortNo () const { return nport; }
 	inline int   LCommsStatus() const { return lstatus; }
 	//inline int   DCommsStatus() const { return dstatus; }
@@ -1199,7 +1199,7 @@ public:
 	inline Vessel *ProxyVessel() const { return proxyvessel; }
 
 	inline SuperVessel *SuperStruct() const { return supervessel; }
-	inline void SetSuperStruct (SuperVessel *sv) { supervessel = sv; }
+	void SetSuperStruct(SuperVessel *sv, const StateVectors *s = nullptr);
 
 	bool GetSuperStructCG (Vector &cg) const;
 	// If vessel is part of a superstructure: set 'cg' to coordinates of
@@ -1320,6 +1320,9 @@ protected:
 
 	bool IsComponent () const { return supervessel != 0 || attach; }
 	const VesselBase *GetSuperStructure () const;
+
+	void SetComponentState(const StateVectors &csv, const Vector &arot);
+	// Set the vessel state as part of a superstructure
 
 	inline void AddForce (const Vector &F, const Vector &r)
 	{
@@ -1476,12 +1479,9 @@ private:
 	void SetProxyplanet (Planet *pp);
 	// set proxy planet
 
-	void InitLanded (Planet *planet, double lng, double lat, double dir, const Matrix *hrot=0, double cgelev=0.0, bool asComponent=false);
+	void InitLanded (const Planet *planet, double lng, double lat, double dir, const Matrix *hrot=0, double cgelev=0.0, bool asComponent=false);
 	// init vessel position on ground
 	// Note: InitLanded must be called after the update phase (after EndStateUpdate)
-
-	void InitDocked (const Vessel *vessel, int port);
-	// init vessel docked in orbit to another vessel
 
 	void InitOrbiting (const Vector &relr, const Vector &relv, const Vector &rot, const Vector *_vrot = 0);
 	// init vessel as orbiting around cbody with rel. position relr, rel. velocity relv and
@@ -1646,7 +1646,7 @@ private:
 
 	Vessel *proxyvessel;      // closest vessel
 	SuperVessel *supervessel; // vessel superstructure (docking complex)
-	Base    *landtgt;         // landing target (base)
+	const Base *landtgt;      // landing target (base)
 	int   lstatus;            // landing/docking comms status (0=no contact, 1=contact,
 	DWORD nport;              // allocated landing pad/docking port no (>=0, (DWORD)-1=none)
 	UINT  scanvessel;         // next vessel to check for docking event
@@ -1719,17 +1719,23 @@ private:
 		double impulseMag;     // impulse magnitude
 		VECTOR3 leverArm;      // lever arm from CoM to contact in vessel-local frame
 		double showTime;       // simulation time until which this debug data should be rendered
+		int sliceIdx;          // colliding sub-hull slice index (-1 if concave/unknown)
+		int meshIdx;           // colliding mesh index (-1 if unknown)
+		int groupIdx;          // colliding mesh group index (-1 if unknown)
+		OBJHANDLE otherVessel; // handle of other vessel in collision
 	} mutable m_colDebug;
 
 	char *classname;   // vessel class name
 	char *onlinehelp;  // string for online help support (or NULL if none)
 
 	struct MeshList {
-		Str64 meshname;    // mesh file names for the visual
-		MESHHANDLE hMesh;  // pointer to preloaded mesh, if present
-		VECTOR3 meshofs;   // mesh offset in vessel coords
-		DWORD_PTR crc;         // mesh id
-		WORD vismode;      // visibility mode: 1=external only, 2=internal only, 3=both
+		Str64 meshname;       // mesh file names for the visual
+		MESHHANDLE hMesh;     // pointer to preloaded mesh, if present
+		MESHHANDLE hColMesh = 0;     // cached mesh handle resolved from meshname for collisions
+		bool colMeshResolved = false;// true once hColMesh lookup has been attempted
+		VECTOR3 meshofs;      // mesh offset in vessel coords
+		DWORD_PTR crc;        // mesh id
+		WORD vismode;         // visibility mode: 1=external only, 2=internal only, 3=both
 	} **meshlist;
 	UINT nmesh;        // number of meshes
 	DWORD_PTR mesh_crc;    // visual state checksum
@@ -1737,18 +1743,28 @@ private:
 	bool bIsConvexCollider; // If true, uses GJK Convex Hull. If false, uses Point-vs-Triangle mesh collision.
 
 public:
+	static constexpr double DockClearRadius   = 2.2;  // [m] radial clear zone around dock axis
+	static constexpr double DockClearAxialMin = -1.5; // [m] axial clear zone behind dock ref
+	static constexpr double DockClearAxialMax = 2.5;  // [m] axial clear zone in front of dock ref
+
 	// Hull vertex cache for mesh collision (vessel-local coords)
 	struct HullVertex {
 		VECTOR3 pos;
 		UINT meshIdx;
 		DWORD groupIdx;
 		DWORD clusterIdx;
+		int subBucket; // 0=normal, 1..32=clear zone for dock (subBucket-1), >=100=sector split around dock
 	};
 	struct HullGroupSlice {
 		size_t startIdx;
 		size_t count;
 		Vector minP, maxP;
 		bool isDockClearZone;
+		DWORD dockClearMask; // bit d is set if this slice belongs to dock d's clear zone
+		UINT meshIdx;
+		DWORD groupIdx;
+		size_t visualIdxStart = 0; // offset into m_convexHullAllIdx (multiple of 3)
+		size_t visualIdxCount = 0; // index count in m_convexHullAllIdx (multiple of 3)
 	};
 	struct HullIndexRange {
 		size_t startIdx;
@@ -1766,8 +1782,18 @@ protected:
 	std::vector<HullIndexRange> m_hullMeshRanges; // [meshIdx] -> vertex range in m_hullCacheStatic
 	std::vector<HullGroupRange> m_hullGroupRanges; // sorted (meshIdx, groupIdx) -> vertex range
 	std::vector<VECTOR3> m_hullCache;   // cached hull vertices in vessel-local frame (animated)
-	std::vector<WORD> m_convexHullIdx;  // quickhull triangle indices (3 per face) for visualization
+	std::vector<WORD> m_convexHullAllIdx; // quickhull triangle indices (3 per face) across all slices
+	mutable std::vector<WORD> m_convexHullIdx;  // active collider triangle indices (excludes suppressed clear zones)
+	mutable std::vector<WORD> m_convexHullClearIdx; // quickhull triangle indices (3 per face) for all clear-zone slices
+	mutable std::vector<WORD> m_convexHullClearIdleIdx; // idle clear-zone triangle indices
+	mutable std::vector<WORD> m_convexHullClearSuppressedIdx; // suppressed clear-zone triangle indices
+	mutable DWORD m_convexHullBuiltMask = 0xFFFFFFFFu; // activeDockMask last baked into m_convexHullIdx
+	mutable DWORD m_convexHullClearBuiltMask = 0xFFFFFFFFu; // activeDockMask last baked into idle/suppressed clear indices
+	mutable bool m_convexHullClearBuilt = false; // true if m_convexHullClearIdx is up-to-date
 	mutable std::vector<VECTOR3> m_clearZoneCache; // cache for clear zone bounding boxes (min/max pairs)
+	mutable std::vector<VECTOR3> m_clearZoneStateCache; // filtered clear zone bounding boxes (min/max pairs)
+	mutable DWORD m_activeDockApproachMask; // bitmask of ports currently in dockingApproach
+	mutable double m_activeDockApproachTime; // SimT1 when m_activeDockApproachMask was last set
 	std::vector<VECTOR3> m_hullCacheP;  // hull points in planet-local frame
 	Vector m_hullMinP, m_hullMaxP;      // AABB of hull points in planet-local frame
 	bool m_hullStaticValid;             // true if m_hullCacheStatic matches current external meshes
@@ -1777,26 +1803,32 @@ protected:
 	bool m_hullVisualValid;             // true if m_convexHullIdx is valid for current animation state
 	bool m_overlapStateDirty;           // true if spawn/state-edit overlap state needs refresh
 	bool m_overlapPoseValid;            // true if m_overlapCheckedPosP/RotP hold a valid checked pose
-	Planet *m_overlapRefPlanet;         // planet frame of last checked overlap pose (or nullptr)
+	const Planet *m_overlapRefPlanet;   // planet frame of last checked overlap pose (or nullptr)
 	Vector m_overlapCheckedPosP;        // planet-local position at last overlap check
 	Matrix m_overlapCheckedRotP;        // planet-local rotation at last overlap check
 	void InvalidateHullCache();
 	void UpdateDockClearZones();
 	bool AnimationCompAffectsCollider(const ANIMATIONCOMP *comp) const;
-	bool ComputePlanetLocalPose(Planet *&refPlanet, Vector &posP, Matrix &rotP) const;
+	bool ComputePlanetLocalPose(const Planet *&refPlanet, Vector &posP, Matrix &rotP) const;
 	bool MatchesLastOverlapPose() const;
 	void MarkCollisionOverlapDirty();
 	static void FlushPendingCollisionOverlapStates();
+	MESHHANDLE GetColliderMesh(UINT idx) const; // resolve preloaded or name-loaded mesh handle for collisions
 	void RebuildHullCache();            // (re)build m_hullCacheStatic from meshlist
-	void RebuildConvexHullVisual();     // rebuild m_convexHullIdx from m_hullCache
+	void RebuildConvexHullVisual();     // rebuild m_convexHullAllIdx and per-slice spans from m_hullCache
 	void ApplyAnimationToHullCache();   // animate m_hullCacheStatic to m_hullCache
 	void UpdateHullCacheP();            // update m_hullCacheP from m_hullCache
-	void CheckBaseCollisions(class Planet *pp);
+	DWORD GetEffectiveDockApproachMask() const;
+	void RebuildFilteredHullIndices(std::vector<WORD>& out, bool includeSolid, bool includeIdleClear, bool includeSuppressedClear, DWORD activeMask) const;
+	void CollectClearZoneAABBs(std::vector<VECTOR3>& out, bool filterByState, bool suppressed, DWORD activeMask) const;
+	static void ComputeDockApproachMasks(const Vessel *a, const Vessel *b, DWORD &maskA, DWORD &maskB);
+	void CheckBaseCollisions(const class Planet *pp);
 	void ResolveCollisionWith(Vessel *v);
 	bool CheckMeshCollision(const class Mesh *m, const Matrix &M_mesh2planet, const VECTOR3 &vPosPlanet, const Vector &vRelPlanet, BaseCollisionResult &res, const std::vector<Vector>* dockPtsP = nullptr);
 	bool CheckVesselOverlap(Vessel *v, double margin = 0.0);
 
 public:
+	void ResetDockApproachMask(double simT) { m_activeDockApproachMask = 0; m_activeDockApproachTime = simT; }
 	void RefreshCollisionOverlapState();
 	static DWORD GetDisabledCollisionPairCount();
 	static bool GetDisabledCollisionPair(DWORD index, OBJHANDLE *hVessel1, OBJHANDLE *hVessel2);

@@ -71,6 +71,11 @@ void VkConfig::Reset()
 	VCNearPlane         = 0.1;
 	SketchpadFont       = 2;
 	ShaderCacheUse      = 1;
+	PreLBaseVis         = 0;
+	RwyLightAnimate     = 1;
+	RwyLightAngle       = 120.0;
+	RwyBrightness       = 1.0;
+	bShowBaseColliders  = 0;
 }
 
 bool VkConfig::ReadParams(const char *cfgFile)
@@ -121,13 +126,19 @@ bool VkConfig::ReadParams(const char *cfgFile)
 		else if (EqualsIgnoreCase(key, "MicroBias"))           MicroBias = std::clamp(std::atoi(val.c_str()), 0, 10);
 		else if (EqualsIgnoreCase(key, "CloudMicro"))          CloudMicro = std::clamp(std::atoi(val.c_str()), 0, 1);
 		else if (EqualsIgnoreCase(key, "bCloudNormals"))       bCloudNormals = std::clamp(std::atoi(val.c_str()), 0, 1);
-		else if (EqualsIgnoreCase(key, "SunAngle"))            SunAngle = std::clamp(std::atof(val.c_str()), 0.1, 20.0);
+		else if (EqualsIgnoreCase(key, "SunAngle") ||
+		         EqualsIgnoreCase(key, "NightLightsAngle"))    SunAngle = std::clamp(std::atof(val.c_str()), 0.1, 20.0);
 		else if (EqualsIgnoreCase(key, "BumpAmp"))             BumpAmp = std::clamp(std::atof(val.c_str()), 0.1, 10.0);
 		else if (EqualsIgnoreCase(key, "PlanetGlow"))          PlanetGlow = float(std::clamp(std::atof(val.c_str()), 0.01, 2.5));
 		else if (EqualsIgnoreCase(key, "NearClipPlane"))       NearClipPlane = std::atoi(val.c_str()) ? 1 : 0;
 		else if (EqualsIgnoreCase(key, "VCNearPlane"))         VCNearPlane = std::clamp(std::atof(val.c_str()), 0.01, 1.0);
 		else if (EqualsIgnoreCase(key, "SketchpadFont"))       SketchpadFont = std::clamp(std::atoi(val.c_str()), 0, 3);
 		else if (EqualsIgnoreCase(key, "ShaderCacheUse"))      ShaderCacheUse = std::atoi(val.c_str()) ? 1 : 0;
+		else if (EqualsIgnoreCase(key, "PreLoadBaseVisuals"))  PreLBaseVis = std::atoi(val.c_str()) ? 1 : 0;
+		else if (EqualsIgnoreCase(key, "RwyLightAnimate"))     RwyLightAnimate = std::atoi(val.c_str()) ? 1 : 0;
+		else if (EqualsIgnoreCase(key, "RwyLightAngle"))       RwyLightAngle = std::clamp(std::atof(val.c_str()), 10.0, 180.0);
+		else if (EqualsIgnoreCase(key, "RwyBrightness"))       RwyBrightness = std::clamp(std::atof(val.c_str()), 0.3, 3.0);
+		else if (EqualsIgnoreCase(key, "ShowBaseColliders"))   bShowBaseColliders = std::atoi(val.c_str()) ? 1 : 0;
 	}
 
 	if (!bFlatsExplicit) {
@@ -187,6 +198,11 @@ bool VkConfig::WriteParams(const char *cfgFile) const
 	ofs << "VCNearPlane = " << VCNearPlane << "\n";
 	ofs << "SketchpadFont = " << SketchpadFont << "\n";
 	ofs << "ShaderCacheUse = " << ShaderCacheUse << "\n";
+	ofs << "PreLoadBaseVisuals = " << PreLBaseVis << "\n";
+	ofs << "RwyLightAnimate = " << RwyLightAnimate << "\n";
+	ofs << "RwyLightAngle = " << RwyLightAngle << "\n";
+	ofs << "RwyBrightness = " << RwyBrightness << "\n";
+	ofs << "ShowBaseColliders = " << bShowBaseColliders << "\n";
 	return true;
 }
 

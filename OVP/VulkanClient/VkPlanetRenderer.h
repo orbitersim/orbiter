@@ -31,16 +31,18 @@ enum class VkPlanetPass : uint8_t {
 	SurfaceNoZ = 1,     ///< Depth test off, depth write off, cull back, opaque
 	CloudsAboveZ = 2,   ///< Depth test on, depth write off, cull back, alpha blend
 	CloudsAboveNoZ = 3, ///< Depth test off, depth write off, cull back, alpha blend
-	CloudsBelow = 4     ///< Depth test off, depth write off, cull none, alpha blend
+	CloudsBelow = 4,    ///< Depth test off, depth write off, cull none, alpha blend
+	RingNoZ = 5,        ///< Depth test off, depth write off, cull none, alpha blend (PlanetRing)
+	RingZ = 6           ///< Depth test on, depth write off, cull none, alpha blend (PlanetRing)
 };
 
 /**
- * \brief Per-tile std140 uniform block matching NewPlanetBasic.vert / NewPlanetBasic.frag.
+ * \brief Per-tile std140 uniform block matching NewPlanetBasic and PlanetRing shaders.
  */
 struct VkPlanetDrawUBO {
 	oapi::FMATRIX4 mViewProj;
 	oapi::FMATRIX4 mWorld;
-	oapi::FVECTOR4 vTexOff;      ///< xy = uv offset, zw = uv scale
+	oapi::FVECTOR4 vTexOff;      ///< xy = uv offset, zw = uv scale (or ring irad/orad)
 	oapi::FVECTOR4 camPos;       ///< xyz = camera pos rel planet [m], w = planetRad [m]
 	oapi::FVECTOR4 toSun;        ///< xyz = unit sun dir (world), w = camAlt [m]
 	oapi::FVECTOR4 sunColor;     ///< rgb = sun color, w = ambientLevel
@@ -48,12 +50,14 @@ struct VkPlanetDrawUBO {
 	oapi::FVECTOR4 horizonColor; ///< rgb = horizon scatter tint, w = trGamma
 	oapi::FVECTOR4 flags0;       ///< x = passMode, y = hasTex, z = hasMask, w = bSpherical
 	oapi::FVECTOR4 flags1;       ///< x = hasAtmo, y = nightLightScale, z = cloudAlpha, w = trExpo
+	oapi::FVECTOR4 vMSc[3];      ///< xy = micro uv offset, zw = micro uv scale
+	oapi::FVECTOR4 flags2;       ///< x = microMode (0=none, 1=surf, 2=cloud), y = bNormals, z = blendMode, w = cloudMicroMix
 };
-static_assert(sizeof(VkPlanetDrawUBO) == 256, "VkPlanetDrawUBO must match std140 layout");
+static_assert(sizeof(VkPlanetDrawUBO) == 320, "VkPlanetDrawUBO must match std140 layout");
 
 /**
- * \brief Manages NewPlanetBasic pipelines, dynamic UBO ring buffers, and per-frame
- * (tDiff, tMask) descriptor caches for planetary tiles and cloud layers.
+ * \brief Manages NewPlanetBasic and PlanetRing pipelines, dynamic UBO ring buffers,
+ * and per-frame (tDiff, tMask, tMicroA/B/C) descriptor caches for planetary rendering.
  */
 class VkPlanetRenderer {
 public:
@@ -76,24 +80,31 @@ public:
 		const VkPlanetDrawUBO &ubo,
 		VkImageView diffView,
 		VkImageView maskView,
-		const VkTileMesh &tileMesh);
+		const VkTileMesh &tileMesh,
+		const VkImageView *microViews = nullptr);
 
 private:
-	struct TexPairKey {
-		uint64_t diffHandle = 0;
-		uint64_t maskHandle = 0;
-		bool operator==(const TexPairKey &o) const
+	struct TexKey {
+		uint64_t handles[5]{};
+		bool operator==(const TexKey &o) const
 		{
-			return diffHandle == o.diffHandle && maskHandle == o.maskHandle;
+			for (int i = 0; i < 5; ++i) {
+				if (handles[i] != o.handles[i])
+					return false;
+			}
+			return true;
 		}
 	};
 
-	struct TexPairKeyHash {
-		size_t operator()(const TexPairKey &k) const noexcept
+	struct TexKeyHash {
+		size_t operator()(const TexKey &k) const noexcept
 		{
-			const size_t h1 = std::hash<uint64_t>{}(k.diffHandle);
-			const size_t h2 = std::hash<uint64_t>{}(k.maskHandle);
-			return h1 ^ (h2 + 0x9e3779b9u + (h1 << 6) + (h1 >> 2));
+			size_t h = 0;
+			for (uint64_t v : k.handles) {
+				const size_t hv = std::hash<uint64_t>{}(v);
+				h ^= hv + 0x9e3779b9u + (h << 6) + (h >> 2);
+			}
+			return h;
 		}
 	};
 
@@ -109,7 +120,7 @@ private:
 		uint32_t activeChunk = 0;
 		std::vector<VkDescriptorPool> texPools;
 		uint32_t activeTexPool = 0;
-		std::unordered_map<TexPairKey, VkDescriptorSet, TexPairKeyHash> texCache;
+		std::unordered_map<TexKey, VkDescriptorSet, TexKeyHash> texCache;
 	};
 
 	bool CreateSamplersAndLayouts();
@@ -121,7 +132,11 @@ private:
 		VkDescriptorSet &outUboSet,
 		uint32_t &outDynamicOffset);
 	bool AddUboChunk(uint32_t frameIdx, uint32_t slotCapacity);
-	VkDescriptorSet GetOrCreateTexDescriptorSet(uint32_t frameIdx, VkImageView diffView, VkImageView maskView);
+	VkDescriptorSet GetOrCreateTexDescriptorSet(
+		uint32_t frameIdx,
+		VkImageView diffView,
+		VkImageView maskView,
+		const VkImageView *microViews);
 	VkDescriptorPool CreateTexDescriptorPool(uint32_t maxSets) const;
 	VkPipeline PipelineForPass(VkPlanetPass pass) const;
 
@@ -132,8 +147,9 @@ private:
 	VkContext *ctx = nullptr;
 	VkSwapchain *swapchain = nullptr;
 
-	VkDeviceSize uboStride = 256;
+	VkDeviceSize uboStride = 320;
 	VkSampler samplerClamp = VK_NULL_HANDLE;
+	VkSampler samplerWrap = VK_NULL_HANDLE;
 
 	VkDescriptorSetLayout uboSetLayout = VK_NULL_HANDLE;
 	VkDescriptorSetLayout texSetLayout = VK_NULL_HANDLE;
@@ -145,6 +161,8 @@ private:
 	VkPipeline pipeCloudsAboveZ = VK_NULL_HANDLE;
 	VkPipeline pipeCloudsAboveNoZ = VK_NULL_HANDLE;
 	VkPipeline pipeCloudsBelow = VK_NULL_HANDLE;
+	VkPipeline pipeRingNoZ = VK_NULL_HANDLE;
+	VkPipeline pipeRingZ = VK_NULL_HANDLE;
 
 	VkFormat cachedColorFmt = VK_FORMAT_UNDEFINED;
 	VkFormat cachedDepthFmt = VK_FORMAT_UNDEFINED;

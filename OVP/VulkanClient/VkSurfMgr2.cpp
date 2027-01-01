@@ -6,6 +6,7 @@
 // ==============================================================
 
 #include "VkSurfMgr2.h"
+#include "VkTileLabel.h"
 #include "VkTileMgr2_imp.hpp"
 #include "VkVPlanet.h"
 #include "VkPlanetRenderer.h"
@@ -264,6 +265,7 @@ VkSurfTile::VkSurfTile(VkTileManager2Base *_mgr, int _lvl, int _ilat, int _ilng)
 
 VkSurfTile::~VkSurfTile()
 {
+	label.reset();
 	if (ltex) {
 		if (ownmask)
 			ReleaseTileSurface(ltex);
@@ -926,10 +928,63 @@ void VkSurfTile::Render(VkCommandBuffer cmd)
 
 	const VkImageView diffView = hasTex ? tex->GetImageView() : VK_NULL_HANDLE;
 	const VkImageView maskView = hasMask ? ltex->GetImageView() : VK_NULL_HANDLE;
+	const bool hasMicro = (lvl >= 0 && vp->HasMicroTextures());
+	VkImageView microViews[3] = { VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
+	if (hasMicro) {
+		const double denom = double(1u << std::clamp(lvl, 0, 24));
+		for (int k = 0; k < 3; ++k) {
+			const double s = vp->MicroRepeats(k) / denom;
+			double u0 = std::fmod(double(ilng) * s, 1.0);
+			double v0 = std::fmod(double(ilat) * s, 1.0);
+			if (u0 < 0.0)
+				u0 += 1.0;
+			if (v0 < 0.0)
+				v0 += 1.0;
+			ubo.vMSc[k] = oapi::FVECTOR4(float(u0), float(v0), float(s), float(s));
+			microViews[k] = vp->MicroView(k);
+		}
+		ubo.flags2 = oapi::FVECTOR4(
+			1.0f,
+			vp->HasMicroNormals() ? 1.0f : 0.0f,
+			float(vp->MicroBlendMode()),
+			1.0f);
+	} else {
+		ubo.flags2 = oapi::FVECTOR4(0.0f, 0.0f, 0.0f, 0.0f);
+	}
+
 	const VkPlanetPass pass = vp->IsUseZBuf() ? VkPlanetPass::SurfaceZ : VkPlanetPass::SurfaceNoZ;
 	const uint32_t frameIdx = gc->GetSwapchain() ? gc->GetSwapchain()->CurrentFrameIndex() : 0u;
 
-	renderer->DrawTile(cmd, frameIdx, pass, ubo, diffView, maskView, *mesh);
+	renderer->DrawTile(cmd, frameIdx, pass, ubo, diffView, maskView, *mesh, hasMicro ? microViews : nullptr);
+}
+
+void VkSurfTile::StepIn()
+{
+	if (!label && !labelsChecked && surfMgr) {
+		if (const VkVPlanet *vp = surfMgr->GetPlanetVisual(); vp && vp->LabelsActive())
+			EnableLabels(true);
+	}
+}
+
+void VkSurfTile::EnableLabels(bool enable)
+{
+	if (enable) {
+		if (!label && !labelsChecked) {
+			labelsChecked = true;
+			label = VkTileLabel::Create(this);
+		}
+	} else {
+		label.reset();
+		labelsChecked = false;
+	}
+}
+
+void VkSurfTile::RenderLabels(VkPad *skp, oapi::Font **labelfont, int *fontidx)
+{
+	if (!label && !labelsChecked)
+		EnableLabels(true);
+	if (label)
+		label->Render(skp, labelfont, fontidx);
 }
 
 // ==============================================================
@@ -1025,6 +1080,29 @@ void VkSurfManager2::Render(VkCommandBuffer cmd, MATRIX4 &dwmat, bool use_zbuf, 
 
 	if (pushed && scn)
 		const_cast<VkScene *>(scn)->PopCameraFrustumLimits();
+}
+
+bool VkSurfManager2::ReadLabelBytes(int alvl, int ilat, int ilng, std::vector<uint8_t> &outBytes) const
+{
+	return LoadLayerBytes(this, 4, "Label", "lab", alvl, ilat, ilng, outBytes);
+}
+
+void VkSurfManager2::CreateLabels()
+{
+	for (int i = 0; i < 3; ++i) {
+		if (globtile[i])
+			globtile[i]->EnableLabels(true);
+	}
+	VkTileManager2<VkSurfTile>::CreateLabels();
+}
+
+void VkSurfManager2::DeleteLabels()
+{
+	VkTileManager2<VkSurfTile>::DeleteLabels();
+	for (int i = 0; i < 3; ++i) {
+		if (globtile[i])
+			globtile[i]->EnableLabels(false);
+	}
 }
 
 int VkSurfManager2::GetElevation(

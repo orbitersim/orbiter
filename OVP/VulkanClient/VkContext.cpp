@@ -225,6 +225,17 @@ bool VkContext::SelectPhysicalDevice(int deviceIdx)
 	}
 	physicalDevice = *chosen;
 
+	largePointsEnabled = false;
+	maxPointSize = 1.0f;
+	if (physicalDevice.features.largePoints == VK_TRUE) {
+		VkPhysicalDeviceFeatures optFeatures{};
+		optFeatures.largePoints = VK_TRUE;
+		if (physicalDevice.enable_features_if_present(optFeatures)) {
+			largePointsEnabled = true;
+			maxPointSize = std::max(1.0f, physicalDevice.properties.limits.pointSizeRange[1]);
+		}
+	}
+
 	const VkPhysicalDeviceProperties &p = physicalDevice.properties;
 	VkLogAlw("Using adapter '%s' (%s, VK %u.%u.%u, driver 0x%08X)",
 		p.deviceName, DeviceTypeName(p.deviceType),

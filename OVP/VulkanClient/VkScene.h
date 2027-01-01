@@ -26,6 +26,11 @@ class VkMeshRenderer;
 class VkPlanetRenderer;
 class slmBuffer;
 
+namespace oapi {
+class Font;
+class Sketchpad;
+}
+
 #define RENDERPASS_UNKNOWN      0x0000
 #define RENDERPASS_MAINSCENE    0x0001
 #define RENDERPASS_ENVCAM       0x0002
@@ -171,6 +176,7 @@ public:
 	void BeginPass(DWORD dwPass);
 	void PopPass();
 	DWORD GetRenderPass() const;
+	DWORD GetRenderFlags() const { return dwRenderFlags; }
 
 	bool IsVisibleInCamera(const oapi::FVECTOR3 *pCnt, float radius) const;
 	bool WorldToScreenSpace(const VECTOR3 &wpos, oapi::IVECTOR2 *pt, const oapi::FMATRIX4 *pVP = nullptr, float clip = 1.0f) const;
@@ -224,6 +230,7 @@ private:
 	VECTOR3 ComputeSkyColour() const;
 	float ComputeNearClipPlane();
 	bool UpdateCamVis();
+	void RenderObjectMarker(oapi::Sketchpad *pSkp, const VECTOR3 &gpos, const std::string &label1, const std::string &label2, int mode, int scale) const;
 
 	oapi::VulkanClient *gc = nullptr;
 	DWORD viewW = 0;
@@ -245,6 +252,7 @@ private:
 
 	PerSceneUBO ubo;
 	CAMERA Camera{};
+	DWORD dwRenderFlags = 0xFFFFFFFFu;
 	VkSun sunLight{};
 	VECTOR3 sky_color{ 0.0, 0.0, 0.0 };
 	double bglvl = 0.0;
@@ -252,6 +260,8 @@ private:
 	std::unique_ptr<VkCelSphere> celSphere;
 	std::unique_ptr<VkMeshRenderer> meshRenderer;
 	std::unique_ptr<VkPlanetRenderer> planetRenderer;
+	oapi::Font *labelFont[4] = { nullptr, nullptr, nullptr, nullptr };
+	bool surfLabelsActive = false;
 };
 
 #endif // !__VKCLIENT_VKSCENE_H

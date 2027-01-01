@@ -25,6 +25,11 @@ inline oapi::FVECTOR3 VkVec3(const oapi::FVECTOR4 &v)
 	return oapi::FVECTOR3(v.x, v.y, v.z);
 }
 
+inline float VkVecDot(const oapi::FVECTOR3 &a, const oapi::FVECTOR3 &b)
+{
+	return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
 inline oapi::FVECTOR4 VkArgbToVec4(DWORD argb)
 {
 	const float inv = 1.0f / 255.0f;
