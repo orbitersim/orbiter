@@ -16,6 +16,7 @@
 #include "VkLog.h"
 #include <algorithm>
 #include <vector>
+#include <list>
 #include <sstream>
 #include <map>
 
