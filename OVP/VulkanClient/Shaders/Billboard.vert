@@ -13,12 +13,12 @@ layout(push_constant) uniform BillboardPushConstants {
 } pc;
 
 layout(location = 0) in vec3 inPos;
-layout(location = 1) in vec2 inUV;
+layout(location = 1) in vec3 inUV;
 
 layout(location = 0) out vec2 vUV;
 
 void main()
 {
 	gl_Position = pc.mWVP * vec4(inPos, 1.0);
-	vUV = inUV;
+	vUV = inUV.xy;
 }

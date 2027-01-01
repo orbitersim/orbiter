@@ -22,6 +22,8 @@
 #include "Shaders/SceneLineFragSpv.h"
 #include "Shaders/MeshBasicVertSpv.h"
 #include "Shaders/MeshBasicFragSpv.h"
+#include "Shaders/MeshVesselFragSpv.h"
+#include "Shaders/MeshVesselVertSpv.h"
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
@@ -455,6 +457,8 @@ bool VkMeshRenderer::EnsurePipelines()
 	DestroyPipelines();
 
 	const VkDevice dev = ctx->Device();
+	VkShaderModule simpVs = VkCreateShaderModuleFromBytes(dev, g_MeshVesselVertSpv, sizeof(g_MeshVesselVertSpv));
+	VkShaderModule simpFs = VkCreateShaderModuleFromBytes(dev, g_MeshVesselFragSpv, sizeof(g_MeshVesselFragSpv));
 	VkShaderModule meshVs = VkCreateShaderModuleFromBytes(dev, g_MeshBasicVertSpv, sizeof(g_MeshBasicVertSpv));
 	VkShaderModule meshFs = VkCreateShaderModuleFromBytes(dev, g_MeshBasicFragSpv, sizeof(g_MeshBasicFragSpv));
 	VkShaderModule bbVs   = VkCreateShaderModuleFromBytes(dev, g_BillboardVertSpv, sizeof(g_BillboardVertSpv));
@@ -466,8 +470,8 @@ bool VkMeshRenderer::EnsurePipelines()
 	VkShaderModule wfVs   = VkCreateShaderModuleFromBytes(dev, g_SceneLineVertSpv, sizeof(g_SceneLineVertSpv));
 	VkShaderModule wfFs   = VkCreateShaderModuleFromBytes(dev, g_SceneLineFragSpv, sizeof(g_SceneLineFragSpv));
 
-	VkShaderModule simpVs = VkLoadShader(dev, "Modules/glsl/MeshVessel.vert.spv");
-	VkShaderModule simpFs = VkLoadShader(dev, "Modules/glsl/MeshVessel.frag.spv");
+	//VkShaderModule simpVs = VkLoadShader(dev, "Modules/glsl/MeshVessel.vert.spv");
+	//VkShaderModule simpFs = VkLoadShader(dev, "Modules/glsl/MeshVessel.frag.spv");
 
 	auto destroyModules = [&]() {
 		if (meshVs != VK_NULL_HANDLE) vkDestroyShaderModule(dev, meshVs, nullptr);
@@ -611,11 +615,11 @@ bool VkMeshRenderer::EnsurePipelines()
 		{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, x) },
 		{ 1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, nx) },
 		{ 2, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, tx) },
-		{ 3, 0, VK_FORMAT_R32G32_SFLOAT,    offsetof(VkNMVERTEX, tu) }
+		{ 3, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, tu) }
 	};
 	const VkVertexInputAttributeDescription bbAttrs[2] = {
 		{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, x) },
-		{ 1, 0, VK_FORMAT_R32G32_SFLOAT,    offsetof(VkNMVERTEX, tu) }
+		{ 1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(VkNMVERTEX, tu) }
 	};
 	const VkVertexInputAttributeDescription baAttrs[5] = {
 		{ 0, 0, VK_FORMAT_R32G32B32_SFLOAT,    offsetof(VkBAVertex, x) },

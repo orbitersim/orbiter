@@ -30,7 +30,7 @@ layout (push_constant) uniform PushConstants // size = 84 bytes out of 128max
 layout(location = 0) in vec3 inPos;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inTangent;
-layout(location = 3) in vec2 inUV;
+layout(location = 3) in vec3 inUV;
 
 layout(location = 0) out vec3 vToCamW;
 layout(location = 1) out vec3 vNormalW;
@@ -47,12 +47,12 @@ void main()
 	vToCamW = -posW.xyz;
 	vNormalW = nrmW.xyz;
 	vTangentW.xyz = tanW.xyz;
-	vTangentW.w = 1.0;
+	vTangentW.w = inUV.z;
 
 	//if (bUseShadowMap)
 	//	vShdH = shd.mLVP * vec4(posW.xyz, 1.0f);
 	vShdH = vec4(0);
-	vUV = inUV;
+	vUV = inUV.xy;
 
 	gl_Position = scene.mViewProj * posW;
 }

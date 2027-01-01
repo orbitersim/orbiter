@@ -895,14 +895,14 @@ slmBuffer::slmBuffer(uint32_t _frames, uint32_t _size, bool bSet, const char* db
 	if (!g_slmDynBufDescPool) slmAllocateDynamicBufferPool();
 
 	g_slmDynBufAlloc.push_back(this);
-	VkLogInfo("New slmBuffer() size=%u this=0x%X [%s]", size, this, dbg_name);
+	VkLogDbg("New slmBuffer() size=%u this=0x%X [%s]", size, this, dbg_name);
 }
 
 // =========================================================================================
 //
 slmBuffer::~slmBuffer()
 {
-	VkLogInfo("Free slmBuffer() this=0x%X, InstanceCount=%u", this, buf.size());
+	VkLogDbg("Free slmBuffer() this=0x%X, InstanceCount=%u", this, buf.size());
 	//for (auto &x : buf)	if (x.pMapped) vmaUnmapMemory(g_vmaAlloc, x.alloc);
 	//for (auto &x : buf)	if (x.set) vkFreeDescriptorSets(g_vkDevice, g_slmDynBufDescPool, 1, &(x.set));
 	for (auto &x : buf)	if (x.buf) vmaDestroyBuffer(g_vmaAlloc, x.buf, x.alloc);
@@ -919,6 +919,7 @@ bool slmBuffer::Update(const void* pData, uint32_t datasize, const void* pDataSe
 	assert((datasize + size_sec) <= size);
 
 	// Find an old buffer that we can reuse ('frames_in_flight' old that is.)
+	// default value of g_currentFrame is 3 not 0
 	uint32_t val = g_currentFrame - frames_in_flight;
 
 	for (currentIt = buf.begin(); currentIt != buf.end(); currentIt++) {
@@ -1014,31 +1015,3 @@ void debug_matrix(const oapi::FMATRIX4 *m, bool bOnSceen)
 		VkLogInfo(ss.str().c_str());
 	}
 }
-
-/*
-slmSetManager::slmSetManager(VkDescriptorSetLayout lo, uint32_t frames)
-{
-	layout = lo;
-	frames_in_flight = frames;
-}
-slmSetManager::~slmSetManager()
-{
-	for (auto &x : sets) vkFreeDescriptorSets(g_vkDevice, g_slmDynBufDescPool, 1, &x.set);
-	sets.clear();
-}
-VkDescriptorSet slmSetManager::GetSet()
-{
-	// Reuse old set
-	uint32_t val = g_currentFrame - frames_in_flight;
-	for (auto &x : sets) if (x.frame <= val) {
-		x.frame = g_currentFrame;
-		return x.set;
-	}
-	// No free sets, create a new one
-	_setm set;
-	set.set = slmCreateDescriptorSet(g_vkDevice, layout, g_slmDynBufDescPool);
-	set.frame = g_currentFrame;
-	sets.push_back(set);
-	return set.set;
-}*/
-

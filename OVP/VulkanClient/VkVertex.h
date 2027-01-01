@@ -44,7 +44,7 @@ struct VkNMVERTEX {
 	float x, y, z;
 	float nx, ny, nz;
 	float tx, ty, tz;
-	float tu, tv;
+	float tu, tv, h;	//triangle winding handiness in 'h' 1.0 regular or -1.0 in mirrored cases
 };
 
 // Shadow volume mesh vertex matching D3D9 SMVERTEX (24 bytes)

@@ -84,10 +84,10 @@ MicroTexCacheItem AcquireMicroTexture(oapi::VulkanClient *gc, const char *fname)
 }
 
 const VkNMVERTEX kDotBillboardVtx[4] = {
-	{ 0.0f, -1.0f,  1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 0.0f },
-	{ 0.0f,  1.0f,  1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 1.0f },
-	{ 0.0f, -1.0f, -1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  1.0f, 0.0f },
-	{ 0.0f,  1.0f, -1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  1.0f, 1.0f }
+	{ 0.0f, -1.0f,  1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 0.0f, 1.0f },
+	{ 0.0f,  1.0f,  1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  0.0f, 1.0f, 1.0f },
+	{ 0.0f, -1.0f, -1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  1.0f, 0.0f, 1.0f },
+	{ 0.0f,  1.0f, -1.0f,  -1.0f, 0.0f, 0.0f,  0.0f, 0.0f, 1.0f,  1.0f, 1.0f, 1.0f }
 };
 
 const uint16_t kDotBillboardIdx[6] = { 0, 1, 2, 3, 2, 1 };

@@ -347,6 +347,7 @@ void VkMesh::BuildGroupFromSpec(DWORD idx, const MESHGROUPEX *mg)
 			d.tz = 0.0f;
 			d.tu = s.tu;
 			d.tv = s.tv;
+			d.h  = 1.0;
 			const oapi::FVECTOR3 pos(s.x, s.y, s.z);
 			VkAddPointAABB(&geom->bbox, &pos);
 		}
@@ -1251,6 +1252,7 @@ void VkMesh::UpdateTangentSpace(
 
 	if (bTextured && pIdx && nFace > 0) {
 		std::vector<oapi::FVECTOR3> ta(nVtx, oapi::FVECTOR3(0.0f, 0.0f, 0.0f));
+		std::vector<float> handiness(nVtx, 1.0f);
 
 		for (uint32_t f = 0; f < nFace; ++f) {
 			const uint16_t i0 = pIdx[f * 3 + 0];
@@ -1285,6 +1287,9 @@ void VkMesh::UpdateTangentSpace(
 			ta[i0].x += tx; ta[i0].y += ty; ta[i0].z += tz;
 			ta[i1].x += tx; ta[i1].y += ty; ta[i1].z += tz;
 			ta[i2].x += tx; ta[i2].y += ty; ta[i2].z += tz;
+
+			// Triangle winding handiness
+			handiness[i0] = handiness[i1] = handiness[i2] = (det < 0.0f ? 1.0f : -1.0f);
 		}
 
 		for (uint32_t i = 0; i < nVtx; ++i) {
@@ -1296,6 +1301,7 @@ void VkMesh::UpdateTangentSpace(
 			pVrt[i].tx = t.x;
 			pVrt[i].ty = t.y;
 			pVrt[i].tz = t.z;
+			pVrt[i].h = handiness[i];
 		}
 	} else {
 		for (uint32_t i = 0; i < nVtx; ++i) {
@@ -1303,6 +1309,7 @@ void VkMesh::UpdateTangentSpace(
 			pVrt[i].tx = t.x;
 			pVrt[i].ty = t.y;
 			pVrt[i].tz = t.z;
+			pVrt[i].h = 1.0f;
 		}
 	}
 }
