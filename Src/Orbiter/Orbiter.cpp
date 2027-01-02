@@ -1496,6 +1496,16 @@ bool Orbiter::SaveScenario (const char *fname, const char *desc, int desc_type)
 	if (!pState->Update ())
 		return false;
 
+	// Check if we are mid-frame (aka SimT1 != SimT0) and an active running
+	// sim.
+	if (bSession && td.SimT1 != td.SimT0) {
+		queuedsave.fname = fname;
+		queuedsave.desc = desc ? desc : "";
+		queuedsave.desc_type = desc_type;
+		queuedsave.pending = true;
+		return true;
+	}
+
 	ofstream ofs (ScnPath (fname));
 	if (ofs) {
 		// save scenario state
@@ -1834,6 +1844,12 @@ void Orbiter::EndTimeStep (bool running)
 	// Update panels
 	if (g_camera) g_camera->Update ();                           // camera
 	if (g_pane) g_pane->Update (td.SimT1, td.SysT1);
+
+	if (queuedsave.pending) {
+		queuedsave.pending = false;
+		if (!SaveScenario(queuedsave.fname.c_str(), queuedsave.desc.c_str(), queuedsave.desc_type))
+			LOGOUT_ERR("Failed to write queued save: %s", queuedsave.fname.c_str());
+	}
 
 	// Update visual states
 	if (gclient) gclient->clbkUpdate (bRunning);

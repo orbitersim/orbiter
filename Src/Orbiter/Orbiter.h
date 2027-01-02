@@ -411,6 +411,12 @@ private:
 	bool            bSysClearType; // is cleartype enabled on the user's system?
 	bool            bRoughType;    // font-smoothing disabled?
 
+	struct QueuedSave {
+		std::string fname, desc;
+		int desc_type = 0;
+		bool  pending = false;
+	} queuedsave;
+
 	// Manual joystick/keyboard attitude inputs
 	DWORD ctrlJoystick[15];
 	DWORD ctrlKeyboard[15];
